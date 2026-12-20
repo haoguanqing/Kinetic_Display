@@ -537,7 +537,7 @@ The prototype is complete when the configurable simulator runs on Mac and Window
 | Fabric holding method | The resting fabric may lose valleys (§7). | Decided by the Option A experiment. |
 | Stop behavior: hold or Off | It depends on the real load, especially fabric tension (§6). | Hold during bench tests. |
 | Hardware frame rate | 25 Hz may show visible steps (§6). | 25 Hz until compared with 50 Hz on the row. |
-| Python and Node.js versions | They must match on both machines and in CI. | Pick when scaffolding the repository. |
+| Python and Node.js versions | They must match on both machines and in CI. | Decided in M1: Python 3.13 and Node.js 26 LTS. |
 
 ## References and practical resources
 

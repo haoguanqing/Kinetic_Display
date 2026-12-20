@@ -18,7 +18,7 @@ This file defines the software milestones for this repo: their order and when ea
 
 | # | Milestone | Status |
 | --- | --- | --- |
-| M1 | Repo setup, Frame contract, animation engine | Not started |
+| M1 | Repo setup, Frame contract, animation engine | In progress: done locally on macOS; CI not yet run |
 | M2 | Interactive simulator | Not started |
 | M3 | Hardware driver against FakeSerial | Not started |
 | M4 | Motion limiter, hardware output, fault handling | Not started |
@@ -26,14 +26,14 @@ This file defines the software milestones for this repo: their order and when ea
 
 ### M1 · Repo setup, Frame contract, animation engine
 
-- Repo setup: the `kinetic/` package, pinned `requirements.txt`, pytest, `.gitignore`, `.gitattributes` and `.python-version`, plus a README and a repo `CLAUDE.md`.
+- Repo setup: the `kinetic/` package, pinned `requirements.txt`, pytest, `.gitignore`, `.gitattributes` and `.python-version`, plus a README and a repo `AGENTS.md`.
 - `web/`: a Vite + TypeScript + Three.js app with its lockfile and `.nvmrc`. An empty page is enough for now.
 - CI: GitHub Actions on macOS and Windows, running pytest and the frontend build.
 - The engine (guide §2):
   - Frame type and validation.
   - `wave_frame` and the phase accumulator.
   - A fixed-rate loop on a monotonic clock.
-- Decide here: the Python and Node.js versions.
+- Decided: Python 3.13 and Node.js 26 LTS.
 
 **Done when:**
 
