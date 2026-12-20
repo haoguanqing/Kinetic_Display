@@ -9,7 +9,7 @@ This file defines the software milestones for this repo: their order and when ea
 
 ## Working rules
 
-- One branch and pull request per milestone, or per part of a large milestone.
+- Work on the long-lived `dev` branch. Push `dev`, open a pull request from `dev` into `main`, and merge it with a merge commit. Details are in `AGENTS.md`.
 - Write tests first for engine, limiter, protocol and driver code.
 - CI must pass on macOS and Windows before merging.
 - Nothing in this repo moves hardware unless the server was started with `--hardware --port <port>` (guide §2).
@@ -18,7 +18,7 @@ This file defines the software milestones for this repo: their order and when ea
 
 | # | Milestone | Status |
 | --- | --- | --- |
-| M1 | Repo setup, Frame contract, animation engine | In progress: done locally on macOS; CI not yet run |
+| M1 | Repo setup, Frame contract, animation engine | Done: CI passed on macOS and Windows |
 | M2 | Interactive simulator | Not started |
 | M3 | Hardware driver against FakeSerial | Not started |
 | M4 | Motion limiter, hardware output, fault handling | Not started |

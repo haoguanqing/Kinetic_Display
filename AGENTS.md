@@ -13,3 +13,11 @@
 - Pin exact versions of direct Python dependencies in `requirements.txt`. Commit `web/package-lock.json`.
 - The engine knows nothing about Three.js or the controller. Outputs consume `Frame`s.
 - Never choose a serial port automatically. Nothing moves hardware unless the server was started with `--hardware --port <port>`.
+
+## Git workflow
+
+- Commit only on `dev`, never directly on `main`. `dev` is long-lived; don't delete it.
+- When work is ready, push `dev` and open a pull request from `dev` into `main`. CI runs on the pull request.
+- Merge only after CI passes on macOS and Windows, and always with a merge commit (`gh pr merge --merge`). Squash or rebase merges give `main` new commit IDs, so `dev` and `main` would drift apart.
+- After merging, bring `dev` level with `main`: `git fetch origin`, then `git merge --ff-only origin/main` on `dev`, then push `dev`.
+- The remote uses the SSH host alias `github-hgq-private`, so `gh` can't work out the repo from it. Pass `--repo haoguanqing/Kinetic_Display` to every `gh` command.
