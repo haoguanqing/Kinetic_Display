@@ -104,6 +104,8 @@ Code samples in this guide then move into the code and tests.
 
 Start a stage once the stages it needs work on their own. B needs only the parts and the Windows PC, so it can run alongside A and A2 (§8). This guide is a proposed build plan, not a tested hardware design.
 
+The software in Stages A and A2 is split into milestones M1–M5 in [implementation_plan.md](implementation_plan.md), which sets the order of software work in this repository.
+
 ## 2. Software first: browser simulator
 
 Build a lightweight virtual prototype while waiting for parts. Use Three.js for a browser view and a small Python process for the animation engine and the USB driver. The simulator shows the targets the hardware would be sent, after the motion limiter. It is not a physics simulation of the servos or a claim about actual actuator performance. [11]
