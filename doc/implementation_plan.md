@@ -1,0 +1,101 @@
+# Implementation plan (software)
+
+This file defines the software milestones for this repo: their order and when each is done. The design and requirements live in [Kinetic_Display_Prototype_EN_revised.md](Kinetic_Display_Prototype_EN_revised.md), called "the guide" below. If the milestones change, change them here, not in other docs. Update the status column as milestones land.
+
+**Scope:** this repo covers software only. Hardware assembly, wiring and calibration happen outside it. Two things link the hardware work to the repo:
+
+- The single-actuator hardware work needs the bench and jog tools from M3 before it can run our scripts.
+- The measured calibration data and the controller settings file are committed here (guide §5).
+
+## Working rules
+
+- Work on the long-lived `dev` branch. Push `dev`, open a pull request from `dev` into `main`, and merge it with a merge commit. Details are in `AGENTS.md`.
+- Write tests first for engine, limiter, protocol and driver code.
+- CI must pass on macOS and Windows before merging.
+- Nothing in this repo moves hardware unless the server was started with `--hardware --port <port>` (guide §2).
+
+## Milestones
+
+| # | Milestone | Status |
+| --- | --- | --- |
+| M1 | Repo setup, Frame contract, animation engine | Done: CI passed on macOS and Windows |
+| M2 | Interactive simulator | Not started |
+| M3 | Hardware driver against FakeSerial | Not started |
+| M4 | Motion limiter, hardware output, fault handling | Not started |
+| M5 | Fabric view | Not started |
+
+### M1 · Repo setup, Frame contract, animation engine
+
+- Repo setup: the `kinetic/` package, pinned `requirements.txt`, pytest, `.gitignore`, `.gitattributes` and `.python-version`, plus a README and a repo `AGENTS.md`.
+- `web/`: a Vite + TypeScript + Three.js app with its lockfile and `.nvmrc`. An empty page is enough for now.
+- CI: GitHub Actions on macOS and Windows, running pytest and the frontend build.
+- The engine (guide §2):
+  - Frame type and validation.
+  - `wave_frame` and the phase accumulator.
+  - A fixed-rate loop on a monotonic clock.
+- Decided: Python 3.13 and Node.js 26 LTS.
+
+**Done when:**
+
+- CI passes on both OSes.
+- Unit tests cover the grid sizes and invalid values listed in guide §6.
+- The loop is tested with a fake clock.
+
+### M2 · Interactive simulator
+
+Start with a minimal end-to-end version: the server streams frames and the browser draws a 1 × 8 row. Run it on both machines before adding the rest.
+
+- WebSocket server (FastAPI/Uvicorn), bound to localhost, with the `Origin` check. It serves `web/dist` once built.
+- Control protocol from guide §2: `set_effect`, `play`/`pause`, `set_grid` and `set_pixels` in; `frame`, `state` and `error` out. Hardware messages are refused until M4.
+- Three.js grid built from rows and cols: heads, stems, directional lighting, orbit camera and side view.
+- Controls: play/pause, speed, amplitude, grid size and manual height per pixel.
+
+**Done when:** the simulator acceptance criteria in guide §7 pass, except the fabric view and the motion limiter. They must pass at 1 × 8, 8 × 8, 16 × 16 and one non-square grid, on both the Mac and the Windows PC.
+
+### M3 · Hardware driver against FakeSerial
+
+This does not depend on M2. It can run alongside M2, and must be ready by the time single-actuator hardware work wants to run our scripts.
+
+- `maestro.py`: the Set Target, Set Multiple Targets and Get Errors commands (guide §6).
+- Calibration: the file schema and loader, the channel map, the shared range, and the height → mm → µs mapping (guide §5–6).
+- Port listing filtered by Pololu's USB vendor ID. An explicit `--port` is always required.
+- `python -m kinetic.bench` and `python -m kinetic.jog`.
+- FakeSerial, which records writes and returns scripted replies.
+
+**Done when:**
+
+- Tests for exact packet bytes, the height mapping and input validation pass.
+- `bench` and `jog` run end to end against FakeSerial.
+
+### M4 · Motion limiter, hardware output, fault handling
+
+- Motion limiter between the engine and both outputs, including the ramp to a new effect's first frame (guide §2).
+- Hardware output:
+  - Accepts only 1 × 8 frames.
+  - Sends one Set Multiple Targets per frame.
+  - Keeps re-sending the held target while paused.
+- Arm/stop state machine (guide §6), with the `--hardware --port` server flag, the `hw_arm` and `hw_stop` messages, and `set_grid` refused while armed.
+- Fault handling: write failures, invalid frames and errors reported by Get Errors lead to Stopped or Disconnected.
+
+**Done when:**
+
+- A full 1 × 8 session against FakeSerial (arm, run, pause, stop) produces the expected byte stream.
+- Non-1 × 8 frames cause zero writes.
+- The fault and state tests listed in guide §6 pass.
+
+### M5 · Fabric view
+
+This can start any time after M2. Move it earlier if a physical surface test is coming up, since it helps interpret the results.
+
+- A tensioned-membrane model relaxed on a fine grid (guide §2). Resting fabric can only be pushed up by the heads; fastened fabric is pinned to each head.
+- The three fabric variants from guide §7.
+
+**Done when:** with a 1 × 8 wave, the resting fabric anchored at the row ends visibly bridges over the valleys, and the fastened fabric follows every head.
+
+## Not scheduled
+
+- More effects, such as ripples and moving highlights.
+- Performance work for large grids: InstancedMesh, and benchmarks on both machines.
+- Rules for more than one browser tab.
+- Splitting the guide into README, architecture and bring-up docs (guide §1).
+- Hardware frame rate (25 or 50 Hz) and stop behavior (hold or Off). Hardware tests decide these; the result is then set in config here.
