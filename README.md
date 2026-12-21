@@ -28,21 +28,40 @@ py -3.13 -m venv .venv
 .\.venv\Scripts\python.exe -m pytest
 ```
 
-## Web app
+## Run the simulator
 
-From `web/` on either OS (use `npm.cmd` if PowerShell blocks `npm`):
+Build the web app once, from `web/` on either OS (use `npm.cmd` if PowerShell blocks `npm`):
 
 ```bash
 npm ci
+npm run build
+```
+
+Then start the server from the repository root and open <http://127.0.0.1:8765/>:
+
+```bash
+.venv/bin/python -m kinetic.server
+```
+
+On Windows, run `.\.venv\Scripts\python.exe -m kinetic.server`. The server listens on localhost only; `--http-port` changes the port. Hardware output isn't available yet (M4).
+
+## Develop the web app
+
+Run the server as above, then start Vite from `web/` and open <http://localhost:5173/>. Vite reloads the page on every change and forwards `/ws` to the server on port 8765.
+
+```bash
 npm run dev
 ```
 
-`npm run build` type-checks and writes `web/dist`.
+`npm test` runs the front-end tests (Vitest).
 
 ## Layout
 
 ```text
-kinetic/   Python package; engine.py holds the Frame contract, wave effect, phase accumulator and loop
+kinetic/   Python package
+  engine.py    Frame contract, wave and manual effects, phase accumulator, fixed-rate loop
+  protocol.py  browser ↔ engine messages, with validation
+  server.py    local WebSocket server; serves web/dist
 tests/     pytest suite
 web/       Vite + TypeScript + Three.js simulator
 doc/       design guide and implementation plan (doc/deprecated/ holds the first drafts)
