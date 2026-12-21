@@ -1,0 +1,82 @@
+body {
+  margin: 0;
+  overflow: hidden;
+  font: 13px/1.4 system-ui, sans-serif;
+  color: #e8e8ea;
+}
+
+canvas {
+  display: block;
+}
+
+.panel {
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  width: 280px;
+  max-height: calc(100vh - 24px);
+  overflow-y: auto;
+  padding: 12px;
+  border-radius: 8px;
+  background: rgba(24, 24, 27, 0.88);
+  box-sizing: border-box;
+}
+
+.panel h1 {
+  margin: 0 0 4px;
+  font-size: 15px;
+}
+
+.status {
+  color: #f08a7a;
+}
+
+.status.connected {
+  color: #8fd48f;
+}
+
+.panel fieldset {
+  margin: 10px 0 0;
+  padding: 6px 8px 8px;
+  border: 1px solid #3a3a40;
+  border-radius: 6px;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 0;
+}
+
+.row input[type="range"] {
+  width: 110px;
+}
+
+.row input[type="number"] {
+  width: 64px;
+}
+
+.row output {
+  width: 34px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.buttons {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.hint {
+  margin: 4px 0;
+  color: #9a9aa2;
+  font-size: 12px;
+}
+
+.error {
+  margin: 6px 0 0;
+  color: #f08a7a;
+}

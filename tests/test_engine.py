@@ -231,7 +231,110 @@ def test_engine_recovers_after_period_too_small_to_step():
     assert engine.tick(1.0).heights == pytest.approx((0.0, 0.5, 1.0, 0.5), abs=1e-12)
 
 
-@pytest.mark.parametrize("dt", [-0.04, math.nan, math.inf, True])
+@pytest.mark.parametrize(
+    "dt", [-0.04, math.nan, math.inf, True, pytest.param(10**400, id="int too large for a float")]
+)
 def test_engine_rejects_invalid_time_step(dt):
     with pytest.raises(ValueError):
         Engine().tick(dt)
+
+
+def test_engine_rejects_unknown_effect_and_keeps_state():
+    engine = Engine(rows=1, cols=4, period=4.0)
+    engine.tick(0.0)
+    engine.effect = "sparkle"
+    with pytest.raises(ValueError):
+        engine.tick(1.0)
+    engine.effect = "wave"
+    assert engine.tick(1.0).heights == pytest.approx((0.0, 0.5, 1.0, 0.5), abs=1e-12)
+
+
+# --- Manual mode -------------------------------------------------------------
+
+
+def test_set_pixels_switches_to_manual_starting_from_the_heights_shown():
+    engine = Engine(rows=1, cols=4, period=4.0)
+    engine.tick(0.0)  # [0.5, 1.0, 0.5, 0.0]
+    engine.set_pixels([(0, 3, 0.75)])
+    assert engine.effect == "manual"
+    assert engine.tick(1.0).heights == pytest.approx((0.5, 1.0, 0.5, 0.75), abs=1e-12)
+
+
+def test_manual_heights_stay_put_as_time_passes():
+    engine = Engine(rows=1, cols=2)
+    engine.tick(0.0)
+    engine.set_pixels([(0, 0, 0.2), (0, 1, 0.9)])
+    assert [engine.tick(1.0).heights for _ in range(3)] == [(0.2, 0.9)] * 3
+
+
+def test_set_pixels_takes_effect_while_paused():
+    engine = Engine(rows=1, cols=2)
+    engine.tick(0.0)
+    engine.playing = False
+    engine.set_pixels([(0, 1, 0.1)])
+    assert engine.tick(0.04).heights[1] == 0.1
+
+
+def test_set_pixels_index_is_row_major():
+    engine = Engine(rows=2, cols=3)
+    engine.tick(0.0)
+    engine.set_pixels([(1, 0, 0.0)])
+    assert engine.tick(0.0).heights[3] == 0.0
+
+
+def test_use_manual_holds_the_heights_shown():
+    engine = Engine(rows=1, cols=4, period=4.0)
+    engine.tick(0.0)
+    engine.use_manual()
+    # A playing wave would have moved a quarter cycle.
+    assert engine.tick(1.0).heights == pytest.approx((0.5, 1.0, 0.5, 0.0), abs=1e-12)
+
+
+def test_wave_resumes_at_the_phase_it_left_off():
+    engine = Engine(rows=1, cols=4, period=4.0)
+    engine.tick(0.0)
+    engine.tick(1.0)  # phase 0.25
+    engine.use_manual()
+    engine.tick(2.0)
+    engine.effect = "wave"
+    assert engine.tick(0.0).heights == pytest.approx((0.0, 0.5, 1.0, 0.5), abs=1e-12)
+
+
+def test_grid_change_in_manual_mode_starts_new_grid_at_mid_height():
+    engine = Engine(rows=1, cols=2)
+    engine.tick(0.0)
+    engine.set_pixels([(0, 0, 1.0)])
+    engine.rows, engine.cols = 2, 3
+    frame = engine.tick(0.04)
+    assert (frame.rows, frame.cols, frame.heights) == (2, 3, (0.5,) * 6)
+
+
+def test_reshaping_to_the_same_cell_count_starts_manual_grid_at_mid_height():
+    engine = Engine(rows=1, cols=8)
+    engine.tick(0.0)
+    engine.set_pixels([(0, 6, 1.0)])
+    # 2 x 4 has the same 8 cells; the old target at (0, 6) must not reappear at (1, 2).
+    engine.rows, engine.cols = 2, 4
+    assert engine.tick(0.04).heights == (0.5,) * 8
+
+
+def test_set_pixels_after_reshaping_does_not_reuse_old_targets():
+    engine = Engine(rows=1, cols=8)
+    engine.tick(0.0)
+    engine.set_pixels([(0, 6, 1.0)])
+    engine.rows, engine.cols = 2, 4
+    engine.set_pixels([(0, 0, 0.2)])
+    assert engine.tick(0.0).heights == (0.2,) + (0.5,) * 7
+
+
+@pytest.mark.parametrize(
+    "pixel",
+    [(1, 0, 0.5), (0, 2, 0.5), (-1, 0, 0.5), (True, 0, 0.5), (0, 0, 1.2), (0, 0, math.nan), (0, 0, "0.5")],
+)
+def test_set_pixels_rejects_invalid_entries_and_changes_nothing(pixel):
+    engine = Engine(rows=1, cols=2)
+    first = engine.tick(0.0)
+    with pytest.raises(ValueError):
+        engine.set_pixels([(0, 0, 0.9), pixel])
+    assert engine.effect == "wave"
+    assert engine.tick(0.0).heights == first.heights

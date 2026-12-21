@@ -19,7 +19,7 @@ This file defines the software milestones for this repo: their order and when ea
 | # | Milestone | Status |
 | --- | --- | --- |
 | M1 | Repo setup, Frame contract, animation engine | Done: CI passed on macOS and Windows |
-| M2 | Interactive simulator | Not started |
+| M2 | Interactive simulator | In progress: works on macOS; needs a run on the Windows PC |
 | M3 | Hardware driver against FakeSerial | Not started |
 | M4 | Motion limiter, hardware output, fault handling | Not started |
 | M5 | Fabric view | Not started |

@@ -9,7 +9,7 @@
 ## Rules
 
 - Everything runs natively on macOS and Windows: use `pathlib` and UTF-8, run Python through `python -m`, and add no shell scripts or OS-specific code paths.
-- Write tests first for engine, limiter, protocol and driver code. Run them with `.venv/bin/python -m pytest` (Windows: `.\.venv\Scripts\python.exe -m pytest`).
+- Write tests first for engine, limiter, protocol and driver code. Run them with `.venv/bin/python -m pytest` (Windows: `.\.venv\Scripts\python.exe -m pytest`). Front-end tests run with `npm test` in `web/`.
 - Pin exact versions of direct Python dependencies in `requirements.txt`. Commit `web/package-lock.json`.
 - The engine knows nothing about Three.js or the controller. Outputs consume `Frame`s.
 - Never choose a serial port automatically. Nothing moves hardware unless the server was started with `--hardware --port <port>`.
@@ -17,7 +17,7 @@
 ## Git workflow
 
 - Commit only on `dev`, never directly on `main`. `dev` is long-lived; don't delete it.
-- When work is ready, push `dev` and open a pull request from `dev` into `main`. CI runs on the pull request.
-- Merge only after CI passes on macOS and Windows, and always with a merge commit (`gh pr merge --merge`). Squash or rebase merges give `main` new commit IDs, so `dev` and `main` would drift apart.
-- After merging, bring `dev` level with `main`: `git fetch origin`, then `git merge --ff-only origin/main` on `dev`, then push `dev`.
-- The remote uses the SSH host alias `github-hgq-private`, so `gh` can't work out the repo from it. Pass `--repo haoguanqing/Kinetic_Display` to every `gh` command.
+- When work is ready, push `dev`. The repo owner opens the pull request from `dev` into `main` and merges it; agents don't. CI runs on the pull request.
+- Merges happen only after CI passes on macOS and Windows, and always with a merge commit. Squash or rebase merges give `main` new commit IDs, so `dev` and `main` would drift apart.
+- After a merge, bring `dev` level with `main` before new work: `git fetch origin`, then `git merge --ff-only origin/main` on `dev`.
+- The remote uses the SSH host alias `github-hgq-private`, which belongs to a separate GitHub account. Don't sign `gh` or a browser in to GitHub for this repo.
