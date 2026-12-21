@@ -125,22 +125,22 @@ Build a lightweight virtual prototype while waiting for parts. Use Three.js for 
 | Simulator output | Publishes the limited frame as JSON over local WebSocket. The browser constructs the grid from its dimensions, maps heights to virtual vertical positions and renders at display refresh rate. |
 | Hardware output | Accepts only 1 × 8 frames. Maps heights to the shared mm range, then through the eight per-channel calibrations to µs. Sends one Set Multiple Targets command per frame. |
 
-Use a monotonic clock to measure the time step `dt` between ticks. Schedule ticks against absolute deadlines so the loop does not drift. The engine advances a phase accumulator rather than computing the wave from raw elapsed time. Otherwise, changing speed or period mid-run would make the whole surface jump:
+Use a monotonic clock to measure the time step `dt` between ticks. Schedule ticks against absolute deadlines so the loop does not drift. The engine advances a phase accumulator rather than computing the wave from raw elapsed time. Otherwise, changing the travel speed or wavelength mid-run would make the whole surface jump:
 
 ```python
-phase = (phase + dt * speed / period) % 1.0   # phase in cycles
+phase = (phase + dt * travel_speed / wavelength) % 1.0   # phase in cycles; heads/s over heads
 ```
 
 While paused, the phase stops advancing, but the engine keeps sending the same frame every tick. The hardware output needs it as a heartbeat (§6). The engine knows neither Three.js nor the controller. A JSON frame can be as simple as:
 
 ```json
-{"type": "frame", "v": 1, "seq": 0, "t": 0.0, "rows": 1, "cols": 8,
+{"type": "frame", "v": 2, "seq": 0, "t": 0.0, "rows": 1, "cols": 8,
  "heights": [0.5, 0.85, 1, 0.85, 0.5, 0.15, 0, 0.15]}
 ```
 
 `Frame` is a grid of desired normalized extension heights, not a servo command.
 
-- **`type` and `v`:** identify the message and the protocol version.
+- **`type` and `v`:** identify the message and the protocol version. The version goes up with any incompatible message change (version 2 introduced the standard wave terms and the ripple). A browser page that gets a different version asks to be reloaded.
 - **`seq`:** increases by one per frame, so a client can detect gaps.
 - **`rows` and `cols`:** positive integers.
 - **`heights`:** exactly `rows * cols` finite numbers in [0, 1]. Row-major index is `row * cols + col` (zero-based).
@@ -156,7 +156,7 @@ The engine and the hardware driver live in the Python process, so every control 
 
 | Message (browser → server) | Purpose |
 | --- | --- |
-| `set_effect` | Choose the effect (wave, manual, …) and its parameters: speed, period, amplitude, offset, cycles_x, cycles_y. |
+| `set_effect` | Choose the effect (wave, ripple or manual) and its parameters: wavelength, travel_speed, amplitude, offset, direction, and the ripple's center. |
 | `play` / `pause` | Start or stop the phase advancing. |
 | `set_grid` | Change rows and cols. Refused while hardware is armed. |
 | `set_pixels` | Manual mode: set target heights for one or more pixels. Manual control is an engine effect, so the hardware gets it too. |
@@ -178,31 +178,28 @@ Browsers do not apply the same-origin policy to WebSockets, so any web page open
 - Reject WebSocket connections whose `Origin` header is not the simulator's own origin (the Vite dev server in development, the Python server otherwise).
 - Arm the hardware output only if the server process was started with `--hardware --port <port>`. A browser message alone cannot enable it.
 
-### First animation
+### Wave and ripple
 
-Default to one sinusoidal spatial period across columns and a four-second cycle (`period=4.0`, `speed=1.0` in the accumulator above). Configurable row/column phase terms allow horizontal, vertical or diagonal traveling waves across any grid size. Reduce amplitude or increase period during initial physical tests.
+Both effects use standard wave terms. Lengths are in heads (one head is one grid cell):
 
-```python
-import math
+- **Wavelength λ** (heads): the distance from one crest to the next.
+- **Travel speed v** (heads/s): how fast the crests move. The period is λ / v.
+- **Amplitude A:** the peak height above and below the offset, as a fraction of travel.
+- **Offset:** the height the wave moves about. offset ± A must stay within [0, 1].
+- **Direction θ** (degrees, wave only): 0° travels toward higher columns (left to right as the viewer sees it), 90° toward higher rows (back to front).
 
-def wave_frame(phase, rows, cols, amplitude=1.0, offset=0.5, cycles_x=1.0, cycles_y=0.0):
-    """Row-major heights of a traveling sine wave. phase is in cycles."""
-    if type(rows) is not int or type(cols) is not int or min(rows, cols) < 1:
-        raise ValueError("Grid dimensions must be positive integers")
-    if not all(map(math.isfinite, (phase, amplitude, offset, cycles_x, cycles_y))):
-        raise ValueError("Invalid wave parameters")
-    if amplitude < 0 or offset - amplitude / 2 < 0 or offset + amplitude / 2 > 1:
-        raise ValueError("Wave must stay within [0, 1]")
-    return [
-        offset + amplitude / 2 * math.sin(
-            2 * math.pi * (cycles_x * col / cols + cycles_y * row / rows - phase)
-        )
-        for row in range(rows)
-        for col in range(cols)
-    ]
-```
+Both compute height = offset + A · sin(2π(d / λ − phase)), with phase advancing at v / λ cycles per second (above). They differ only in what d is:
 
-The engine wraps the heights in a Frame with `seq` and `t`. With the defaults, `wave_frame(0.0, 1, 8)` produces the example frame above.
+- **Wave:** a plane wave, with d = col · cos θ + row · sin θ, the distance along the direction of travel.
+- **Ripple:** d is the distance from the ripple's centre, √((row − r₀)² + (col − c₀)²), so the rings spread outward. The centre defaults to the middle of the grid and can be moved to any head. Changing the grid moves it back to the middle.
+
+The defaults, λ = 8 heads and v = 2 heads/s, give one cycle across the 1 × 8 row and a 4 s period. With them, `wave_frame(0.0, 1, 8)` produces the example frame above. Reduce the amplitude or travel speed during initial physical tests. The implementation is `wave_frame` and `ripple_frame` in `kinetic/engine.py`.
+
+The protocol limits:
+
+- λ: 2–1024 heads. A shorter wave can't be shown on the heads.
+- v: 0–20 heads/s. At 25 Hz, even the shortest wave then moves less than half a cycle per frame, so it never aliases into backward motion. To reverse the wave, add 180° to the direction.
+- A: 0–0.5. Offset: 0–1. Direction: −180° to 180°.
 
 ### Implementation starting point
 
@@ -237,7 +234,7 @@ Build in this order:
 ### Browser features
 
 - **Grid view:** movable heads and stems based on grid dimensions. Controls for rows, columns, head spacing and maximum travel. Travel defaults to 20 mm nominal until measured. Head spacing and speed limits come from measurements of the real kit; Kitronik does not publish its dimensions. Orbit camera, directional lighting and side view.
-- **Controls:** play/pause, speed and amplitude, manual per-pixel height control and numeric targets. All of these send control messages.
+- **Controls:** play/pause, the effect (wave, ripple or manual), wavelength, travel speed, amplitude, offset, direction, the ripple centre, manual per-pixel height control and numeric targets. All of these send control messages.
 - **Fabric view (optional):** model the fabric as a tensioned membrane, not as a smooth curve through every head top.
   - Relax it on a fine grid by repeated neighbour averaging, warm-started from the previous frame. Hold the anchors fixed.
   - In "resting" mode, heads can only push the membrane up. In "fastened" mode, the membrane is pinned to each head.
@@ -482,9 +479,9 @@ The Maestro's default servo pulse period is 20 ms. At 25 Hz each new target last
 
 **Unit tests:** run every test on 1 × 1, 1 × 8, 8 × 8, 16 × 16 and non-square grids. Cover:
 
-- Frame shape, length, row-major indexing, period and phase.
+- Frame shape, length, row-major indexing, wavelength, direction and phase.
 - Invalid values: NaN, out-of-range and mismatched lengths.
-- Phase continuity when speed or period changes mid-run.
+- Phase continuity when travel speed or wavelength changes mid-run.
 - Motion limiter speed and acceleration bounds, and the first-frame ramp.
 - Height → mm → µs mapping onto the shared range, including reversed endpoint pairs and heights of exactly 0 and 1.
 - Exact Set Target and Set Multiple Targets bytes.

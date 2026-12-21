@@ -7,7 +7,7 @@ from kinetic.protocol import ProtocolError, apply_message, error_message, state_
 
 
 def msg(type_, **fields):
-    return {"type": type_, "v": 1, **fields}
+    return {"type": type_, "v": 2, **fields}
 
 
 def started_engine(**kwargs):
@@ -31,14 +31,15 @@ def assert_rejected_without_change(engine, message):
     [
         [],
         "play",
-        {"v": 1},  # no type
+        {"v": 2},  # no type
         {"type": "play"},  # no version
-        {"type": "play", "v": 2},
+        {"type": "play", "v": 1},  # the old protocol, before the wave terms changed
+        {"type": "play", "v": 3},
         {"type": "play", "v": True},
-        {"type": "dance", "v": 1},
-        {"type": "play", "v": 1, "extra": 1},
-        {"type": [], "v": 1},  # unhashable type
-        {"type": {}, "v": 1},
+        {"type": "dance", "v": 2},
+        {"type": "play", "v": 2, "extra": 1},
+        {"type": [], "v": 2},  # unhashable type
+        {"type": {}, "v": 2},
     ],
 )
 def test_rejects_malformed_envelopes(message):
@@ -61,9 +62,9 @@ def test_pause_and_play():
 
 def test_set_effect_wave_updates_only_the_given_parameters():
     engine = started_engine()
-    apply_message(engine, msg("set_effect", effect="wave", params={"speed": 2.0, "cycles_y": 1}))
-    assert (engine.speed, engine.cycles_y) == (2.0, 1)
-    assert (engine.period, engine.amplitude, engine.offset, engine.cycles_x) == (4.0, 1.0, 0.5, 1.0)
+    apply_message(engine, msg("set_effect", effect="wave", params={"travel_speed": 3.0, "direction": 90}))
+    assert (engine.travel_speed, engine.direction) == (3.0, 90)
+    assert (engine.wavelength, engine.amplitude, engine.offset) == (8.0, 0.5, 0.5)
 
 
 def test_set_effect_wave_switches_back_from_manual():
@@ -74,7 +75,7 @@ def test_set_effect_wave_switches_back_from_manual():
 
 
 def test_set_effect_manual_holds_the_heights_shown():
-    engine = started_engine(rows=1, cols=4, period=4.0)
+    engine = started_engine(rows=1, cols=4, wavelength=4.0, travel_speed=1.0)
     apply_message(engine, msg("set_effect", effect="manual"))
     assert engine.effect == "manual"
     assert engine.tick(1.0).heights == pytest.approx((0.5, 1.0, 0.5, 0.0), abs=1e-12)
@@ -83,21 +84,22 @@ def test_set_effect_manual_holds_the_heights_shown():
 @pytest.mark.parametrize(
     "params",
     [
-        {"speed": 10.5},
-        {"speed": -10.5},
-        {"period": 0.05},  # below the 0.1 s minimum
-        {"period": 601},
-        {"amplitude": 1.5},
-        {"cycles_x": 17},
-        {"cycles_y": -17},
-        {"speed": math.nan},
-        {"speed": 10**321},  # too large to convert to a float
-        {"cycles_x": -(10**321)},
-        {"speed": True},
-        {"speed": "2"},
-        {"colour": 1},  # unknown parameter
-        {"amplitude": 0.8, "offset": 0.3},  # would dip below 0
-        {"offset": 0.9},  # with the current amplitude 1.0, would rise above 1
+        {"wavelength": 1.5},  # below 2 heads a wave can't be shown on the heads
+        {"wavelength": 1025},
+        {"travel_speed": -0.1},  # reverse with direction instead
+        {"travel_speed": 20.5},
+        {"amplitude": 0.6},
+        {"direction": 181},
+        {"direction": -181},
+        {"travel_speed": math.nan},
+        {"travel_speed": 10**321},  # too large to convert to a float
+        {"direction": -(10**321)},
+        {"travel_speed": True},
+        {"travel_speed": "2"},
+        {"speed": 1.0},  # old name, now unknown
+        {"amplitude": 0.4, "offset": 0.3},  # would dip below 0
+        {"offset": 0.9},  # with the current amplitude 0.5, would rise above 1
+        {"center": None},  # only the ripple has a centre
     ],
 )
 def test_set_effect_wave_rejects_invalid_parameters(params):
@@ -109,12 +111,53 @@ def test_set_effect_wave_rejects_invalid_parameters(params):
     [
         msg("set_effect", effect="sparkle"),
         msg("set_effect"),
-        msg("set_effect", effect="manual", params={"speed": 1.0}),
+        msg("set_effect", effect="manual", params={"travel_speed": 1.0}),
         msg("set_effect", effect="wave", params=[1, 2]),
     ],
 )
 def test_set_effect_rejects_invalid_requests(message):
     assert_rejected_without_change(started_engine(), message)
+
+
+# --- ripple ------------------------------------------------------------------
+
+
+def test_set_effect_ripple_with_shared_parameters():
+    engine = started_engine()
+    apply_message(engine, msg("set_effect", effect="ripple", params={"wavelength": 4.0}))
+    assert (engine.effect, engine.wavelength, engine.ripple_center) == ("ripple", 4.0, None)
+
+
+def test_ripple_centre_can_move_to_a_head_and_back_to_the_middle():
+    engine = started_engine(rows=4, cols=6)
+    apply_message(engine, msg("set_effect", effect="ripple", params={"center": {"row": 1, "col": 5}}))
+    assert engine.ripple_center == (1, 5)
+    apply_message(engine, msg("set_effect", effect="ripple", params={"center": None}))
+    assert engine.ripple_center is None
+
+
+@pytest.mark.parametrize(
+    "center",
+    [
+        {"row": 4, "col": 0},  # outside a 4-row grid
+        {"row": 0, "col": -1},
+        {"row": 0},
+        {"row": 0, "col": 0, "z": 0},
+        {"row": "0", "col": 0},
+        {"row": math.nan, "col": 0},
+        [0, 0],
+    ],
+)
+def test_ripple_rejects_invalid_centres(center):
+    engine = started_engine(rows=4, cols=6)
+    assert_rejected_without_change(engine, msg("set_effect", effect="ripple", params={"center": center}))
+
+
+def test_grid_change_moves_the_ripple_centre_back_to_the_middle():
+    engine = started_engine(rows=4, cols=6)
+    apply_message(engine, msg("set_effect", effect="ripple", params={"center": {"row": 3, "col": 5}}))
+    apply_message(engine, msg("set_grid", rows=2, cols=2))
+    assert engine.ripple_center is None
 
 
 # --- set_grid ------------------------------------------------------------------
@@ -139,7 +182,7 @@ def test_set_grid_rejects_invalid_sizes(fields):
 
 
 def test_set_pixels_switches_to_manual():
-    engine = started_engine(rows=1, cols=4, period=4.0)
+    engine = started_engine(rows=1, cols=4, wavelength=4.0, travel_speed=1.0)
     apply_message(engine, msg("set_pixels", pixels=[{"row": 0, "col": 3, "height": 0.75}]))
     assert engine.effect == "manual"
     assert engine.tick(1.0).heights == pytest.approx((0.5, 1.0, 0.5, 0.75), abs=1e-12)
@@ -174,40 +217,45 @@ def test_hardware_messages_are_refused_until_hardware_output_exists(type_):
 
 
 def test_state_message():
-    engine = started_engine(rows=2, cols=3, speed=2.0)
+    engine = started_engine(rows=2, cols=3, travel_speed=3.0)
     engine.playing = False
     assert state_message(engine) == {
         "type": "state",
-        "v": 1,
+        "v": 2,
         "effect": "wave",
         "playing": False,
         "rows": 2,
         "cols": 3,
         "params": {
-            "speed": 2.0,
-            "period": 4.0,
-            "amplitude": 1.0,
+            "wavelength": 8.0,
+            "travel_speed": 3.0,
+            "amplitude": 0.5,
             "offset": 0.5,
-            "cycles_x": 1.0,
-            "cycles_y": 0.0,
+            "direction": 0.0,
         },
         "limits": {
-            "speed": [-10.0, 10.0],
-            "period": [0.1, 600.0],
-            "amplitude": [0.0, 1.0],
+            "wavelength": [2.0, 1024.0],
+            "travel_speed": [0.0, 20.0],
+            "amplitude": [0.0, 0.5],
             "offset": [0.0, 1.0],
-            "cycles_x": [-16.0, 16.0],
-            "cycles_y": [-16.0, 16.0],
+            "direction": [-180.0, 180.0],
         },
+        "ripple_center": None,
         "max_cells": 4096,
         "hardware": "unavailable",
     }
 
 
+def test_state_message_reports_a_ripple_centre():
+    engine = started_engine(rows=4, cols=6)
+    engine.ripple_center = (1, 5)
+    assert state_message(engine)["ripple_center"] == {"row": 1, "col": 5}
+
+
 def test_error_message():
     assert error_message("No pixel at row 0, col 9", "set_pixels") == {
         "type": "error",
-        "v": 1,
+        "v": 2,
         "message": "No pixel at row 0, col 9",
         "request": "set_pixels",
     }

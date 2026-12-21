@@ -9,7 +9,7 @@ import math
 import time
 from dataclasses import dataclass, field
 
-PROTOCOL_VERSION = 1
+PROTOCOL_VERSION = 2  # bump on any incompatible message change; 2 = standard wave terms and the ripple
 MAX_CELLS = 4096  # resource limit, e.g. 64 x 64
 
 
@@ -69,33 +69,63 @@ class Frame:
         }
 
 
-def wave_frame(phase, rows, cols, amplitude=1.0, offset=0.5, cycles_x=1.0, cycles_y=0.0):
-    """Row-major heights of a traveling sine wave. phase is in cycles."""
-    check_grid(rows, cols)
-    if not all(map(is_finite_number, (phase, amplitude, offset, cycles_x, cycles_y))):
+def _check_shape(amplitude, offset, wavelength):
+    """Shared checks for the travelling effects: height = offset + amplitude * sin(...)."""
+    if not all(map(is_finite_number, (amplitude, offset, wavelength))) or wavelength <= 0:
         raise ValueError("Invalid wave parameters")
-    if amplitude < 0 or offset - amplitude / 2 < 0 or offset + amplitude / 2 > 1:
-        raise ValueError("Wave must stay within [0, 1]")
+    if amplitude < 0 or offset - amplitude < 0 or offset + amplitude > 1:
+        raise ValueError("offset ± amplitude must stay within [0, 1]")
+
+
+def wave_frame(phase, rows, cols, amplitude=0.5, offset=0.5, wavelength=8.0, direction=0.0):
+    """Row-major heights of a plane wave: offset + amplitude * sin(2π(d / wavelength - phase)).
+
+    d is the distance along `direction` in heads: 0° travels toward higher columns, 90° toward higher
+    rows. amplitude is the peak deviation from offset; phase is in cycles.
+    """
+    check_grid(rows, cols)
+    _check_shape(amplitude, offset, wavelength)
+    if not is_finite_number(phase) or not is_finite_number(direction):
+        raise ValueError("Invalid wave parameters")
+    angle = math.radians(direction)
+    kx, ky = math.cos(angle) / wavelength, math.sin(angle) / wavelength
     return [
-        offset + amplitude / 2 * math.sin(
-            2 * math.pi * (cycles_x * col / cols + cycles_y * row / rows - phase)
-        )
+        offset + amplitude * math.sin(2 * math.pi * (col * kx + row * ky - phase))
         for row in range(rows)
         for col in range(cols)
     ]
 
 
-def advance_phase(phase, dt, speed, period):
-    """Advance phase (in cycles) by dt seconds. Changing speed or period between calls never makes it jump."""
-    if not all(map(is_finite_number, (phase, dt, speed, period))) or dt < 0 or period <= 0:
+def ripple_frame(phase, rows, cols, amplitude=0.5, offset=0.5, wavelength=8.0, center=None):
+    """Row-major heights of rings spreading out from `center` (row, col), by default the grid's middle.
+
+    Same terms as wave_frame, with d the distance in heads from the centre.
+    """
+    check_grid(rows, cols)
+    _check_shape(amplitude, offset, wavelength)
+    center_row, center_col = ((rows - 1) / 2, (cols - 1) / 2) if center is None else center
+    if not all(map(is_finite_number, (phase, center_row, center_col))):
+        raise ValueError("Invalid ripple parameters")
+    return [
+        offset
+        + amplitude * math.sin(2 * math.pi * (math.hypot(row - center_row, col - center_col) / wavelength - phase))
+        for row in range(rows)
+        for col in range(cols)
+    ]
+
+
+def advance_phase(phase, dt, travel_speed, wavelength):
+    """Advance phase (in cycles) by dt seconds at travel_speed heads/s. Changing travel_speed or
+    wavelength between calls never makes it jump."""
+    if not all(map(is_finite_number, (phase, dt, travel_speed, wavelength))) or dt < 0 or wavelength <= 0:
         raise ValueError("Invalid phase step")
-    step = dt * speed / period
+    step = dt * travel_speed / wavelength
     if not math.isfinite(step):
-        raise ValueError("Phase step overflows: period is too small")
+        raise ValueError("Phase step overflows: wavelength is too small")
     return (phase + step) % 1.0
 
 
-EFFECTS = ("wave", "manual")
+EFFECTS = ("wave", "ripple", "manual")
 
 
 @dataclass
@@ -103,22 +133,23 @@ class Engine:
     """Owns the animation state and produces one Frame per tick.
 
     Effects:
-    - "wave": while paused, frames keep coming with the last heights, and parameter changes take
-      effect on resume. A grid change while paused produces a fresh frame of the new size.
-    - "manual": fixed per-pixel heights. Changes apply at once, even while paused, and the wave's
-      phase stands still. A grid change starts the new grid at mid height.
+    - "wave" and "ripple" travel at travel_speed heads/s, so their period is wavelength / travel_speed.
+      While paused, frames keep coming with the last heights, and parameter changes take effect on
+      resume. A grid change while paused produces a fresh frame of the new size.
+    - "manual": fixed per-pixel heights. Changes apply at once, even while paused, and the phase
+      stands still. A grid change starts the new grid at mid height.
 
     A tick or a call that raises changes nothing.
     """
 
     rows: int = 1
     cols: int = 8
-    period: float = 4.0
-    speed: float = 1.0
-    amplitude: float = 1.0
+    wavelength: float = 8.0  # heads
+    travel_speed: float = 2.0  # heads per second
+    amplitude: float = 0.5  # peak deviation from offset
     offset: float = 0.5
-    cycles_x: float = 1.0
-    cycles_y: float = 0.0
+    direction: float = 0.0  # degrees; wave only
+    ripple_center: tuple[float, float] | None = None  # (row, col); None is the grid's middle
     playing: bool = True
     effect: str = "wave"
     _phase: float = field(default=0.0, init=False, repr=False)
@@ -176,13 +207,17 @@ class Engine:
             heights = manual
         else:
             if self.playing:
-                phase = advance_phase(phase, dt, self.speed, self.period)
+                phase = advance_phase(phase, dt, self.travel_speed, self.wavelength)
             last = self._last
             if not self.playing and last is not None and (last.rows, last.cols) == (self.rows, self.cols):
                 heights = last.heights
+            elif self.effect == "ripple":
+                heights = ripple_frame(
+                    phase, self.rows, self.cols, self.amplitude, self.offset, self.wavelength, self.ripple_center
+                )
             else:
                 heights = wave_frame(
-                    phase, self.rows, self.cols, self.amplitude, self.offset, self.cycles_x, self.cycles_y
+                    phase, self.rows, self.cols, self.amplitude, self.offset, self.wavelength, self.direction
                 )
         frame = Frame(self._seq, self._t + dt, self.rows, self.cols, heights)
         self._phase, self._t, self._seq, self._last = phase, frame.t, self._seq + 1, frame
