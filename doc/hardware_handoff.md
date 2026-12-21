@@ -2,7 +2,7 @@
 
 ## Pick up here
 
-**Explore a roughly $1 SG90 positional servo driving a DIY linear mechanism for one pixel.** The next conversation should compare mechanisms, sketch how they fit in the wall panel and identify the simplest one to prototype. We paused before choosing a design. No purchase, physical test or measured SG90 result is recorded here.
+**Work out the [system architecture and power budget](system_architecture.md) before designing parts.** Our first mechanical candidate is a roughly $1 positional SG90 driving a guided Scotch yoke. The main electrical question is how many loaded servos can share a protected supply. No purchase, physical test or measured SG90 result is recorded here.
 
 The owner is comfortable with software and new to electrical engineering. Explain hardware choices from first principles, including what to buy, how parts connect, what can go wrong and what to measure. The priority is proving the physical display can work at a reasonable cost. Keep the [prototype guide](Kinetic_Display_Prototype_EN_revised.md) and [software plan](implementation_plan.md) unchanged during this exploration.
 
@@ -36,6 +36,23 @@ Use a replaceable servo bracket, a guide supporting the head and a removable con
 For an ideal centered yoke or slider-crank, a 10 mm crank radius gives 20 mm across a full half-turn. Real safe angular travel may be smaller. Measure the actual horn holes and rotation, leave endpoint clearance and check height at intermediate angles. Equal angle steps can produce unequal height steps. Record a height-versus-command curve in both directions.
 
 Before drawing final parts, establish access to a printer or fabrication service, available materials, actual servo and horn dimensions, and how much force the proposed fabric needs. Compare assembly time and fastener count across 96 copies. Avoid committing to a custom PCB while the mechanism is still open.
+
+### First candidate · guided Scotch yoke
+
+Mount a **180° positional SG90** sideways with its output shaft parallel to the wall. At mid-stroke the horn points up. Its smooth, retained pin runs in a vertical slot, so the guided carriage moves horizontally toward or away from the viewer. A square guide resists rotation and supports the weight of the head. With access to a printer, try two main printed parts, a replaceable servo housing with a fixed guide and a slotted carriage with an integral shaft. Keep the rounded cap and skin attachment removable.
+
+| Side-view sketch | Starting assumption, all lengths in mm |
+| --- | --- |
+| Horn and pin | 12 from shaft center to pin center, 2 diameter pin. Check the supplied holes, retaining hardware and center screw clearance. |
+| Slot | 2.4 wide × 9.4 overall length. The pin center moves vertically about 5.37 over the proposed sweep. Allow for pin diameter and clearance at both ends. Test fit and reversal play. |
+| Guide and cap | 5 × 5 square shaft, two guide surfaces spanning 18, cap 40 across × 6 deep. |
+| Depth from wall | Servo axis at 32, guide from 50 to 68, cap front at 76 retracted and 96 extended. Only 2 between guide and cap back when retracted. |
+
+For a centered yoke with horn radius `r` and half-sweep `θ` from vertical, travel is `2 × r × sin(θ)`. A 12 mm radius needs about ±56.4° for 20 mm. If a stock hole gives 10 mm and the measured sweep allows ±60°, try 17.3 mm. Compare 12–16 mm under side lighting before lengthening the horn. [Servo command limits vary](https://www.pololu.com/blog/17/servo-control-interface-in-detail). Leave clearance at both ends.
+
+The yoke uses the stock horn if it fits and saves the connecting rod. With the same shaft depth and a guide ahead of the joint, the 24 mm slider-crank link pushed the extended face to about 119 mm in our sketch. A custom short rack also projected to 96 mm but needs matched teeth. These are schematic layouts. Check side clearance within 60 mm, wiring, rear cover, mounting and space for electronics before claiming a fit.
+
+Try one guided head among manually adjustable neighbors. Approach mid-height from both directions under a light skin. Aim initially for return error within 1 mm. Check a peak, a valley, sag and power-off drift. Record current and temperature while holding each pose.
 
 ## Shopping research
 
@@ -134,4 +151,4 @@ The **$187 tile** was a stretch estimate. It allowed $42 for actuators, $10 for 
 
 **Suggested opening for the next conversation**
 
-> Read the project brief and hardware handoff. Help me design one wall-mounted SG90 pixel. Compare a Scotch yoke, slider-crank and rack and pinion at the same pitch, stroke and depth. Sketch the moving parts at both ends of travel, explain what I can fabricate or buy, and show me which dimensions and loads I need to measure before building four.
+> Read the project brief, hardware handoff and system architecture. Review the power path for one SG90 group, including fault protection and what to measure before connecting more servos. Check which parts are already on hand before selecting hardware.
