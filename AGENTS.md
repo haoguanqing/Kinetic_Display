@@ -2,7 +2,10 @@
 
 ## Where things are
 
-- Design and requirements: `doc/Kinetic_Display_Prototype_EN_revised.md` ("the guide"). The English guide is the source of truth. `doc/deprecated/` holds the first drafts; don't edit or rely on them.
+- Read the [project brief](doc/project_brief.md) first. The end goal is a wall-mounted physical mirror of a person's silhouette, with local person segmentation. The eight-actuator wave is a prototype.
+- For hardware discussions, read the [hardware handoff](doc/hardware_handoff.md). It records the SG90 mechanism question, shopping research and untested tile proposals.
+- The English [design guide](doc/Kinetic_Display_Prototype_EN_revised.md) is the source of truth for the current prototype. Its scope exclusions apply to that phase. Don't edit or rely on the first drafts in `doc/deprecated/`.
+- The [brainstorm](doc/brainstorm.md) records options and questions. An idea there does not establish a requirement or schedule work.
 - Milestones, their order and status: `doc/implementation_plan.md`. Don't redefine milestones elsewhere. Update its status table when a milestone lands.
 - This repo is software only. Hardware assembly, wiring and calibration happen outside it.
 

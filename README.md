@@ -1,9 +1,14 @@
-# Kinetic Display
+# Programmable Kinetic Display
 
-Software for a programmable kinetic display: an animation engine, a browser simulator and, later, a USB driver for an eight-actuator prototype. Everything runs natively on macOS and Windows.
+The goal is a wall-mounted kinetic mirror for a living room. A camera sees a person, software separates their silhouette from the background locally, and a physical surface moves to reproduce their pose. Slow waves and ripples are other things the same display can do.
 
-- Design guide: [doc/Kinetic_Display_Prototype_EN_revised.md](doc/Kinetic_Display_Prototype_EN_revised.md)
-- Milestones and status: [doc/implementation_plan.md](doc/implementation_plan.md)
+This repo contains the animation engine, browser simulator and USB driver for a single row of eight actuators. Everything runs natively on macOS and Windows. The camera experiment belongs in the simulator first. Camera input and a full physical panel are still future work.
+
+- Start with the [project brief](doc/project_brief.md) for the intended experience, constraints and preferred portrait layout.
+- Resume the [hardware discussion](doc/hardware_handoff.md) with the SG90 linear mechanism, tile wiring, power choices and cost estimates.
+- Explore the [brainstorm](doc/brainstorm.md) for hardware options, trade-offs and experiments.
+- Use the [design guide](doc/Kinetic_Display_Prototype_EN_revised.md) for the current prototype.
+- See the [implementation plan](doc/implementation_plan.md) for software milestones and status.
 
 ## Requirements
 
@@ -55,7 +60,7 @@ Start the server with `--hardware --port <port>`. It needs all eight positions i
 
 - **Arm** connects, then switches the channels on one at a time at the rest pose. Once armed, the row holds the rest pose until you press **Play**.
 - **Stop** ramps to the rest pose and holds it. **Disconnect** turns every channel off and closes the port. The grid can only be changed while disconnected.
-- A fault (a controller error, a serial timeout, a write failure, a stall) turns every channel off at once. The panel shows the reason until you arm again.
+- On a controller error, serial timeout, write failure or long gap between commands, the server attempts to turn every channel off at once. The panel shows the reason until you arm again. The driver cannot detect a mechanically jammed servo.
 - If the browser tab that armed the row closes, the server stops the row.
 
 `--fake-hardware` runs the same controls against a stand-in controller, so you can try them without the Maestro.
@@ -114,5 +119,5 @@ calibration/  measured calibration data (written by the jog tool)
 config/       motion.json: speed and acceleration limits, rest pose, arming stagger
 tests/     pytest suite
 web/       Vite + TypeScript + Three.js simulator
-doc/       design guide and implementation plan (doc/deprecated/ holds the first drafts)
+doc/       project brief, hardware handoff, brainstorm, prototype guide and software plan
 ```
