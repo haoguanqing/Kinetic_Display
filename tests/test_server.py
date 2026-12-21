@@ -37,7 +37,7 @@ def test_client_gets_state_then_a_stream_of_frames(client):
 
 def test_control_message_updates_state_and_frames(client):
     with client.websocket_connect("/ws", headers={"origin": ORIGIN}) as ws:
-        ws.send_json({"type": "set_grid", "v": 1, "rows": 3, "cols": 5})
+        ws.send_json({"type": "set_grid", "v": 2, "rows": 3, "cols": 5})
         state = receive_until(ws, "state", lambda m: m["rows"] == 3)
         assert state["cols"] == 5
         frame = receive_until(ws, "frame", lambda m: m["rows"] == 3)
@@ -48,13 +48,13 @@ def test_state_changes_reach_every_client(client):
     with client.websocket_connect("/ws", headers={"origin": ORIGIN}) as a:
         with client.websocket_connect("/ws", headers={"origin": ORIGIN}) as b:
             receive_until(b, "state")
-            a.send_json({"type": "pause", "v": 1})
+            a.send_json({"type": "pause", "v": 2})
             assert receive_until(b, "state")["playing"] is False
 
 
 @pytest.mark.parametrize(
     ("text", "want_request"),
-    [('{"type": "dance", "v": 1}', "dance"), ("not json", None), ('{"type": "play", "v": 1', None)],
+    [('{"type": "dance", "v": 2}', "dance"), ("not json", None), ('{"type": "play", "v": 2', None)],
 )
 def test_invalid_message_gets_an_error(client, text, want_request):
     with client.websocket_connect("/ws", headers={"origin": ORIGIN}) as ws:
@@ -65,11 +65,13 @@ def test_invalid_message_gets_an_error(client, text, want_request):
 
 
 MALFORMED = {
-    "type is a list": '{"type": [], "v": 1}',
-    "type is an object": '{"type": {}, "v": 1}',
-    "321-digit integer": '{"type": "set_effect", "v": 1, "effect": "wave", "params": {"speed": ' + "9" * 321 + "}}",
+    "type is a list": '{"type": [], "v": 2}',
+    "type is an object": '{"type": {}, "v": 2}',
+    "321-digit integer": (
+        '{"type": "set_effect", "v": 2, "effect": "wave", "params": {"travel_speed": ' + "9" * 321 + "}}"
+    ),
     "integer past Python's digit limit": (
-        '{"type": "set_effect", "v": 1, "effect": "wave", "params": {"speed": ' + "9" * 5000 + "}}"
+        '{"type": "set_effect", "v": 2, "effect": "wave", "params": {"travel_speed": ' + "9" * 5000 + "}}"
     ),
     "nested past the decoder's depth limit": "[" * 100_000 + "]" * 100_000,
 }
@@ -80,7 +82,7 @@ def test_connection_survives_malformed_messages(client, text):
     with client.websocket_connect("/ws", headers={"origin": ORIGIN}) as ws:
         ws.send_text(text)
         assert receive_until(ws, "error")["message"]
-        ws.send_json({"type": "pause", "v": 1})
+        ws.send_json({"type": "pause", "v": 2})
         assert receive_until(ws, "state", lambda m: m["playing"] is False)
 
 

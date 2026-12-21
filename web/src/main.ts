@@ -2,7 +2,7 @@ import "./style.css";
 import { Connection } from "./connection";
 import { Controls } from "./controls";
 import { GridView, type Layout } from "./gridView";
-import type { ServerMessage } from "./protocol";
+import { PROTOCOL_VERSION, type ServerMessage } from "./protocol";
 
 const DEFAULT_LAYOUT: Layout = { spacing: 30, travel: 20 };
 const CLICK_SLOP_PX = 5; // farther than this between press and release is an orbit drag, not a click
@@ -12,6 +12,12 @@ const controls = new Controls(document.body, (request) => connection.send(reques
 view.setLeftInset(controls.element.getBoundingClientRect().right);
 
 function onMessage(message: ServerMessage): void {
+  if (message.v !== PROTOCOL_VERSION) {
+    // The page and the server come from different versions, e.g. the server was updated while the page
+    // stayed open. Their messages don't match, so show nothing rather than misread them.
+    controls.showError("This page doesn't match the server's version. Reload the page.");
+    return;
+  }
   switch (message.type) {
     case "frame":
       if (message.rows !== view.rows || message.cols !== view.cols) {

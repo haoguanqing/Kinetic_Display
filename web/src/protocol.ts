@@ -1,16 +1,21 @@
 // Message shapes shared with kinetic/protocol.py and kinetic/engine.py (guide §2).
 
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2; // must match kinetic/engine.py
 
-export type Effect = "wave" | "manual";
+export type Effect = "wave" | "ripple" | "manual";
 
+/** Shared by the wave and the ripple. Lengths are in heads; direction is in degrees (wave only). */
 export interface WaveParams {
-  speed: number;
-  period: number;
+  wavelength: number;
+  travel_speed: number;
   amplitude: number;
   offset: number;
-  cycles_x: number;
-  cycles_y: number;
+  direction: number;
+}
+
+export interface Cell {
+  row: number;
+  col: number;
 }
 
 export interface FrameMessage {
@@ -32,6 +37,7 @@ export interface StateMessage {
   cols: number;
   params: WaveParams;
   limits: Record<keyof WaveParams, [number, number]>;
+  ripple_center: Cell | null; // null is the grid's middle
   max_cells: number;
   hardware: string;
 }
@@ -56,6 +62,7 @@ export type ClientRequest =
   | { type: "play" }
   | { type: "pause" }
   | { type: "set_effect"; effect: "wave"; params?: Partial<WaveParams> }
+  | { type: "set_effect"; effect: "ripple"; params?: Partial<WaveParams> & { center?: Cell | null } }
   | { type: "set_effect"; effect: "manual" }
   | { type: "set_grid"; rows: number; cols: number }
   | { type: "set_pixels"; pixels: Pixel[] };

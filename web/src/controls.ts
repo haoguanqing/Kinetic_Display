@@ -1,16 +1,34 @@
 import type { GridView, Layout } from "./gridView";
-import type { ClientRequest, FrameMessage, StateMessage, WaveParams } from "./protocol";
+import type { Cell, ClientRequest, FrameMessage, StateMessage, WaveParams } from "./protocol";
 
-// The period spans 0.1–600 s, so its slider is logarithmic; otherwise everything useful would sit in
-// the first few pixels.
+// The wavelength spans 2–1024 heads, so its slider is logarithmic; otherwise everything useful would sit
+// in the first few pixels.
 const WAVE_SLIDERS: { name: keyof WaveParams; label: string; title: string; step: number; log?: boolean }[] = [
-  { name: "speed", label: "Speed", title: "Playback speed; negative runs the wave backwards", step: 0.1 },
-  { name: "period", label: "Period (s)", title: "Seconds per wave cycle at speed 1", step: 0.01, log: true },
-  { name: "amplitude", label: "Amplitude", title: "Peak-to-peak height, as a fraction of travel", step: 0.01 },
-  { name: "cycles_x", label: "Cycles across", title: "Wave cycles across the columns", step: 0.1 },
-  { name: "cycles_y", label: "Cycles down", title: "Wave cycles down the rows", step: 0.1 },
+  {
+    name: "wavelength",
+    label: "Wavelength (heads)",
+    title: "Distance from one crest to the next, in heads",
+    step: 0.01,
+    log: true,
+  },
+  { name: "travel_speed", label: "Travel speed (heads/s)", title: "How fast the crests move", step: 0.1 },
+  { name: "amplitude", label: "Amplitude", title: "Peak height above and below the offset, as a fraction of travel", step: 0.01 },
+  { name: "offset", label: "Offset", title: "The height the wave moves about, as a fraction of travel", step: 0.01 },
+  { name: "direction", label: "Direction (°)", title: "Wave only: 0° moves left to right, 90° back to front", step: 1 },
 ];
 const ERROR_MS = 5000;
+
+/**
+ * The largest amplitude, up to `amplitude` and on the sliders' 0.01 steps, that keeps offset ± amplitude
+ * within [0, 1]. It checks in the same double arithmetic as the server, so the result always passes there.
+ */
+export function fitAmplitude(amplitude: number, offset: number): number {
+  let fitted = Math.min(amplitude, Math.floor(Math.min(offset, 1 - offset) * 100 + 1e-6) / 100);
+  while (fitted > 0 && (offset + fitted > 1 || offset - fitted < 0)) {
+    fitted = Math.max(0, Math.round(fitted * 100 - 1) / 100);
+  }
+  return fitted;
+}
 
 function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -56,8 +74,13 @@ export class Controls {
     "select",
     {},
     el("option", { value: "wave" }, "Wave"),
+    el("option", { value: "ripple" }, "Ripple"),
     el("option", { value: "manual" }, "Manual"),
   );
+  private readonly period = el("p", { className: "hint period" });
+  private readonly centerLabel = el("p", { className: "hint" }, "Ripple centre: middle");
+  private readonly centerOnSelected = el("button", { type: "button", disabled: true }, "Centre on selected head");
+  private readonly centerInMiddle = el("button", { type: "button" }, "Centre in the middle");
   private readonly sliders = new Map<
     keyof WaveParams,
     { input: HTMLInputElement; output: HTMLOutputElement; log: boolean }
@@ -92,18 +115,36 @@ export class Controls {
     this.spacingInput.value = String(layout.spacing);
     this.travelInput.value = String(layout.travel);
 
-    const wave = el("fieldset", {}, el("legend", {}, "Wave"));
+    const wave = el("fieldset", {}, el("legend", {}, "Wave and ripple"));
     for (const { name, label, title, step, log = false } of WAVE_SLIDERS) {
-      const input = el("input", { type: "range", step: String(step), title });
+      const input = el("input", { type: "range", name, step: String(step), title });
       const output = el("output");
       input.addEventListener("input", () => {
         const value = log ? Number((10 ** Number(input.value)).toPrecision(2)) : Number(input.value);
-        output.value = String(value);
-        this.send({ type: "set_effect", effect: "wave", params: { [name]: value } });
+        const params: Partial<WaveParams> = { [name]: value };
+        // Keep offset ± amplitude within the travel by shrinking the amplitude if needed.
+        if (this.state && (name === "amplitude" || name === "offset")) {
+          const offset = name === "offset" ? value : this.state.params.offset;
+          params.amplitude = fitAmplitude(name === "amplitude" ? value : this.state.params.amplitude, offset);
+        }
+        output.value = String(params[name]);
+        this.send(this.travelling(params));
       });
       this.sliders.set(name, { input, output, log });
       wave.append(row(label, input, output));
     }
+    this.centerOnSelected.addEventListener("click", () => {
+      const cell = this.selectedCell();
+      if (cell) this.send({ type: "set_effect", effect: "ripple", params: { center: cell } });
+    });
+    this.centerInMiddle.addEventListener("click", () =>
+      this.send({ type: "set_effect", effect: "ripple", params: { center: null } }),
+    );
+    wave.append(
+      this.period,
+      this.centerLabel,
+      el("div", { className: "buttons" }, this.centerOnSelected, this.centerInMiddle),
+    );
 
     const applyGrid = el("button", { type: "button" }, "Apply");
     applyGrid.addEventListener("click", () =>
@@ -149,13 +190,12 @@ export class Controls {
     viewSide.addEventListener("click", () => this.view.viewSide());
 
     this.playButton.addEventListener("click", () => this.send({ type: this.state?.playing ? "pause" : "play" }));
-    this.effectSelect.addEventListener("change", () =>
-      this.send(
-        this.effectSelect.value === "manual"
-          ? { type: "set_effect", effect: "manual" }
-          : { type: "set_effect", effect: "wave" },
-      ),
-    );
+    this.effectSelect.addEventListener("change", () => {
+      const effect = this.effectSelect.value;
+      if (effect === "manual") this.send({ type: "set_effect", effect: "manual" });
+      else if (effect === "ripple") this.send({ type: "set_effect", effect: "ripple" });
+      else this.send({ type: "set_effect", effect: "wave" });
+    });
 
     this.element = el(
       "div",
@@ -191,6 +231,14 @@ export class Controls {
       setUnlessFocused(input, String(toSlider(state.params[name])));
       output.value = String(state.params[name]);
     }
+    this.sliders.get("direction")!.input.disabled = state.effect === "ripple"; // rings spread every way
+    const { wavelength, travel_speed } = state.params;
+    this.period.textContent =
+      travel_speed > 0 ? `Period: ${(wavelength / travel_speed).toFixed(1)} s` : "Period: stopped";
+    const center = state.ripple_center;
+    this.centerLabel.textContent = center
+      ? `Ripple centre: row ${center.row}, column ${center.col}`
+      : "Ripple centre: middle";
     setUnlessFocused(this.rowsInput, String(state.rows));
     setUnlessFocused(this.colsInput, String(state.cols));
     this.hardware.textContent =
@@ -215,7 +263,7 @@ export class Controls {
     this.selected = index;
     this.view.select(index);
     const enabled = index !== null;
-    this.pixelSlider.disabled = this.pixelNumber.disabled = !enabled;
+    this.pixelSlider.disabled = this.pixelNumber.disabled = this.centerOnSelected.disabled = !enabled;
     this.pixelLabel.textContent = enabled
       ? `Row ${Math.floor(index / this.view.cols)}, column ${index % this.view.cols}`
       : "Click a head to select it.";
@@ -233,13 +281,22 @@ export class Controls {
     setUnlessFocused(this.pixelNumber, height);
   }
 
-  private setSelectedHeight(height: number): void {
-    if (this.selected === null) return;
+  private selectedCell(): Cell | null {
+    if (this.selected === null) return null;
     const cols = this.view.cols;
-    this.send({
-      type: "set_pixels",
-      pixels: [{ row: Math.floor(this.selected / cols), col: this.selected % cols, height }],
-    });
+    return { row: Math.floor(this.selected / cols), col: this.selected % cols };
+  }
+
+  private setSelectedHeight(height: number): void {
+    const cell = this.selectedCell();
+    if (cell) this.send({ type: "set_pixels", pixels: [{ ...cell, height }] });
+  }
+
+  /** set_effect for the running travelling effect; from manual mode, that's the wave. */
+  private travelling(params: Partial<WaveParams>): ClientRequest {
+    return this.state?.effect === "ripple"
+      ? { type: "set_effect", effect: "ripple", params }
+      : { type: "set_effect", effect: "wave", params };
   }
 
   private applyLayout(): void {

@@ -7,15 +7,15 @@ a typo is reported instead of silently ignored.
 
 from kinetic.engine import MAX_CELLS, PROTOCOL_VERSION, check_grid, is_finite_number
 
-# Wave parameters the browser may set, with inclusive limits. The 0.1 s minimum period also keeps
-# the phase step finite.
+# Parameters of the travelling effects (wave and ripple), with inclusive limits; lengths are in heads.
+# A wave shorter than 2 heads can't be shown on the heads. At most 20 heads/s keeps the motion under half a
+# cycle per 25 Hz frame even at the 2-head minimum, so it never aliases into backward motion.
 PARAM_LIMITS = {
-    "speed": (-10.0, 10.0),
-    "period": (0.1, 600.0),
-    "amplitude": (0.0, 1.0),
+    "wavelength": (2.0, 1024.0),
+    "travel_speed": (0.0, 20.0),
+    "amplitude": (0.0, 0.5),
     "offset": (0.0, 1.0),
-    "cycles_x": (-16.0, 16.0),
-    "cycles_y": (-16.0, 16.0),
+    "direction": (-180.0, 180.0),
 }
 
 
@@ -54,22 +54,41 @@ def _set_effect(engine, message):
             raise ProtocolError("The manual effect takes no params")
         engine.use_manual()
         return
-    if effect != "wave":
+    if effect not in ("wave", "ripple"):
         raise ProtocolError(f"Unknown effect {effect!r}")
     params = message.get("params", {})
     if not isinstance(params, dict):
         raise ProtocolError("params must be an object")
-    _check_fields(params, (), PARAM_LIMITS, what="params")
-    for name, value in params.items():
+    allowed = (*PARAM_LIMITS, "center") if effect == "ripple" else tuple(PARAM_LIMITS)
+    _check_fields(params, (), allowed, what="params")
+    numbers = {name: value for name, value in params.items() if name != "center"}
+    for name, value in numbers.items():
         low, high = PARAM_LIMITS[name]
         if not is_finite_number(value) or not low <= value <= high:
             raise ProtocolError(f"{name} must be a number from {low} to {high}")
-    merged = {name: getattr(engine, name) for name in PARAM_LIMITS} | params
-    if merged["offset"] - merged["amplitude"] / 2 < 0 or merged["offset"] + merged["amplitude"] / 2 > 1:
-        raise ProtocolError("offset ± amplitude / 2 must stay within [0, 1]")
-    for name, value in params.items():
+    merged = {name: getattr(engine, name) for name in PARAM_LIMITS} | numbers
+    if merged["offset"] - merged["amplitude"] < 0 or merged["offset"] + merged["amplitude"] > 1:
+        raise ProtocolError("offset ± amplitude must stay within [0, 1]")
+    center = _ripple_center(engine, params["center"]) if "center" in params else engine.ripple_center
+    for name, value in numbers.items():
         setattr(engine, name, value)
-    engine.effect = "wave"
+    engine.ripple_center = center
+    engine.effect = effect
+
+
+def _ripple_center(engine, value):
+    """None (the grid's middle) or {"row": r, "col": c} inside the grid, as a (row, col) tuple."""
+    if value is None:
+        return None
+    if not isinstance(value, dict):
+        raise ProtocolError("center must be null or an object with row and col")
+    _check_fields(value, ("row", "col"), what="center")
+    row, col = value["row"], value["col"]
+    if not (is_finite_number(row) and is_finite_number(col)):
+        raise ProtocolError("center row and col must be numbers")
+    if not (0 <= row <= engine.rows - 1 and 0 <= col <= engine.cols - 1):
+        raise ProtocolError(f"center must be inside the {engine.rows} x {engine.cols} grid")
+    return (row, col)
 
 
 def _set_grid(engine, message):
@@ -79,6 +98,7 @@ def _set_grid(engine, message):
     except ValueError as e:
         raise ProtocolError(str(e)) from None
     engine.rows, engine.cols = message["rows"], message["cols"]
+    engine.ripple_center = None  # the old centre may not exist on the new grid
 
 
 def _set_pixels(engine, message):
@@ -136,6 +156,9 @@ def state_message(engine):
         "cols": engine.cols,
         "params": {name: getattr(engine, name) for name in PARAM_LIMITS},
         "limits": {name: list(bounds) for name, bounds in PARAM_LIMITS.items()},
+        "ripple_center": (
+            None if engine.ripple_center is None else dict(zip(("row", "col"), engine.ripple_center))
+        ),
         "max_cells": MAX_CELLS,
         "hardware": "unavailable",
     }

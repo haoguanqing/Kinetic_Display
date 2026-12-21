@@ -49,6 +49,7 @@ Start with a minimal end-to-end version: the server streams frames and the brows
 - Control protocol from guide §2: `set_effect`, `play`/`pause`, `set_grid` and `set_pixels` in; `frame`, `state` and `error` out. Hardware messages are refused until M4.
 - Three.js grid built from rows and cols: heads, stems, directional lighting, orbit camera and side view.
 - Controls: play/pause, speed, amplitude, grid size and manual height per pixel.
+- Added after the M2 merge: the wave controls use standard wave terms (wavelength, travel speed, amplitude, offset, direction), and a ripple effect with a movable centre (guide §2).
 
 **Done when:** the simulator acceptance criteria in guide §7 pass, except the fabric view and the motion limiter. They must pass at 1 × 8, 8 × 8, 16 × 16 and one non-square grid, on both the Mac and the Windows PC.
 
@@ -94,7 +95,7 @@ This can start any time after M2. Move it earlier if a physical surface test is 
 
 ## Not scheduled
 
-- More effects, such as ripples and moving highlights.
+- More effects, such as moving highlights.
 - Performance work for large grids: InstancedMesh, and benchmarks on both machines.
 - Rules for more than one browser tab.
 - Splitting the guide into README, architecture and bring-up docs (guide §1).

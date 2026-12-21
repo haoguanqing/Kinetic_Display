@@ -59,7 +59,7 @@ npm run dev
 
 ```text
 kinetic/   Python package
-  engine.py    Frame contract, wave and manual effects, phase accumulator, fixed-rate loop
+  engine.py    Frame contract, wave, ripple and manual effects, phase accumulator, fixed-rate loop
   protocol.py  browser ↔ engine messages, with validation
   server.py    local WebSocket server; serves web/dist
 tests/     pytest suite
