@@ -20,8 +20,8 @@ This file defines the software milestones for this repo: their order and when ea
 | --- | --- | --- |
 | M1 | Repo setup, Frame contract, animation engine | Done: CI passed on macOS and Windows |
 | M2 | Interactive simulator | In progress: works on macOS; needs a run on the Windows PC |
-| M3 | Hardware driver against FakeSerial | In review: tests pass on macOS; awaiting CI on the pull request |
-| M4 | Motion limiter, hardware output, fault handling | Not started |
+| M3 | Hardware driver against FakeSerial | Done: CI passed on macOS and Windows |
+| M4 | Motion limiter, hardware output, fault handling | In review: tests pass on macOS; awaiting CI on the pull request |
 | M5 | Fabric view | Not started |
 
 ### M1 · Repo setup, Frame contract, animation engine
@@ -81,7 +81,15 @@ This does not depend on M2. It can run alongside M2, and must be ready by the ti
   - Sends one Set Multiple Targets per frame.
   - Keeps re-sending the held target while paused.
 - Arm/stop state machine (guide §6), with the `--hardware --port` server flag, the `hw_arm` and `hw_stop` messages, and `set_grid` refused while armed.
-- Fault handling: write failures, invalid frames and errors reported by Get Errors lead to Stopped or Disconnected.
+- Fault handling: write failures, invalid frames and errors reported by Get Errors switch every channel Off, leading to Off or Disconnected.
+- Decided:
+  - Motion settings live in the committed `config/motion.json`: speed and acceleration limits in mm (placeholders, 30 mm/s and 300 mm/s², to be measured before real hardware), the rest height (0), the arming stagger (0.5 s) and the travel used in simulation (20 mm). With hardware, the limits are converted over the calibrated shared range.
+  - The limiter also runs in simulation, and acts on at most 0.1 s per tick, so a stalled loop cannot become a jump. It brakes before both ends of travel and lands exactly on stationary targets.
+  - States: disconnected, arming, armed, running, paused, stopping, stopped and off. Armed holds the rest pose until an explicit play. `hw_disconnect` was added and the protocol is version 3; `state.hardware` reports `available`, `state`, `error`, `armed_channels` and `simulated`.
+  - Faults never ramp; they switch everything Off and stay latched until a successful arm. Any Get Errors bit during a session is a fault, the serial timeout included. A gap of more than 0.25 s between sends is a fault too.
+  - Serial I/O stays synchronous in the tick, with 50 ms read and write timeouts. Slow transactions and missed tick deadlines are logged. Measure the latency on both OSes before deciding on a worker thread.
+  - If the browser that armed the hardware disconnects, the hardware stops. If the animation loop itself stops, the hardware goes Off at once and every browser is told.
+  - Manual mode starts from the limited frame on screen, not the engine's own last frame. `--fake-hardware` runs the whole state machine against a stand-in controller, using a placeholder calibration until the row is calibrated.
 
 **Done when:**
 

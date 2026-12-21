@@ -1,4 +1,5 @@
 import asyncio
+import logging
 import math
 
 import pytest
@@ -62,6 +63,20 @@ def test_late_tick_skips_missed_deadlines_instead_of_bursting():
     times = [t for t, _ in run_ticks(5, FakeTime(), work=slow_third_emit)]
     # The third emit ends at 100.23, after the 100.12, 100.16 and 100.20 deadlines.
     assert times == pytest.approx([100.0, 100.04, 100.08, 100.24, 100.28], abs=1e-9)
+
+
+def test_missed_deadlines_are_logged(caplog):
+    with caplog.at_level(logging.WARNING, logger="kinetic.engine"):
+        run_ticks(5, FakeTime(), work=slow_third_emit)
+    [record] = caplog.records
+    # The third emit ends at 100.23: the 100.12, 100.16 and 100.20 deadlines are missed.
+    assert "3 tick deadlines" in record.getMessage()
+
+
+def test_on_time_ticks_log_nothing(caplog):
+    with caplog.at_level(logging.WARNING, logger="kinetic.engine"):
+        run_ticks(5, FakeTime())
+    assert caplog.records == []
 
 
 def test_frames_carry_elapsed_time_across_a_late_tick():

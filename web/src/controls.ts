@@ -85,8 +85,9 @@ export class Controls {
     keyof WaveParams,
     { input: HTMLInputElement; output: HTMLOutputElement; log: boolean }
   >();
-  private readonly rowsInput = el("input", { type: "number", min: "1", step: "1" });
-  private readonly colsInput = el("input", { type: "number", min: "1", step: "1" });
+  private readonly rowsInput = el("input", { type: "number", name: "rows", min: "1", step: "1" });
+  private readonly colsInput = el("input", { type: "number", name: "cols", min: "1", step: "1" });
+  private readonly applyGrid = el("button", { type: "button" }, "Apply");
   private readonly spacingInput = el("input", { type: "number", min: "5", step: "1" });
   private readonly travelInput = el("input", { type: "number", min: "1", step: "1" });
   private readonly pixelLabel = el("span", { className: "hint" }, "Click a head to select it.");
@@ -106,7 +107,18 @@ export class Controls {
     step: "0.01",
     disabled: true,
   });
-  private readonly hardware = el("p", { className: "hint" });
+  private readonly hardwareState = el("p", { className: "hint hardware-state" });
+  private readonly hardwareError = el("p", { className: "error hardware-error" });
+  private readonly armButton = el("button", { type: "button" }, "Arm");
+  private readonly stopButton = el("button", { type: "button" }, "Stop");
+  private readonly disconnectButton = el("button", { type: "button" }, "Disconnect");
+  private readonly hardwareButtons = el(
+    "div",
+    { className: "buttons" },
+    this.armButton,
+    this.stopButton,
+    this.disconnectButton,
+  );
   private readonly errorLine = el("p", { className: "error" });
 
   constructor(parent: HTMLElement, send: (request: ClientRequest) => void, view: GridView, layout: Layout) {
@@ -146,8 +158,7 @@ export class Controls {
       el("div", { className: "buttons" }, this.centerOnSelected, this.centerInMiddle),
     );
 
-    const applyGrid = el("button", { type: "button" }, "Apply");
-    applyGrid.addEventListener("click", () =>
+    this.applyGrid.addEventListener("click", () =>
       this.send({ type: "set_grid", rows: Number(this.rowsInput.value), cols: Number(this.colsInput.value) }),
     );
     const grid = el(
@@ -156,7 +167,7 @@ export class Controls {
       el("legend", {}, "Grid"),
       row("Rows", this.rowsInput),
       row("Columns", this.colsInput),
-      applyGrid,
+      this.applyGrid,
       row("Head spacing (mm)", this.spacingInput),
       row("Travel (mm)", this.travelInput),
       el("p", { className: "hint" }, "Spacing and travel are placeholders until the kit is measured."),
@@ -189,7 +200,21 @@ export class Controls {
     view3d.addEventListener("click", () => this.view.view3d());
     viewSide.addEventListener("click", () => this.view.viewSide());
 
-    this.playButton.addEventListener("click", () => this.send({ type: this.state?.playing ? "pause" : "play" }));
+    // Armed hardware holds the rest pose until a play, even if the engine is already playing.
+    this.playButton.addEventListener("click", () =>
+      this.send({ type: this.state?.playing && !this.hardwareArmed() ? "pause" : "play" }),
+    );
+    this.armButton.addEventListener("click", () => this.send({ type: "hw_arm" }));
+    this.stopButton.addEventListener("click", () => this.send({ type: "hw_stop" }));
+    this.disconnectButton.addEventListener("click", () => this.send({ type: "hw_disconnect" }));
+    const hardware = el(
+      "fieldset",
+      {},
+      el("legend", {}, "Hardware"),
+      this.hardwareState,
+      this.hardwareButtons,
+      this.hardwareError,
+    );
     this.effectSelect.addEventListener("change", () => {
       const effect = this.effectSelect.value;
       if (effect === "manual") this.send({ type: "set_effect", effect: "manual" });
@@ -207,7 +232,7 @@ export class Controls {
       grid,
       pixel,
       el("div", { className: "buttons" }, view3d, viewSide),
-      this.hardware,
+      hardware,
       this.errorLine,
     );
     parent.append(this.element);
@@ -220,8 +245,9 @@ export class Controls {
 
   showState(state: StateMessage): void {
     this.state = state;
-    this.playButton.textContent = state.playing ? "Pause" : "Play";
-    this.playButton.disabled = state.effect === "manual";
+    const armed = this.hardwareArmed();
+    this.playButton.textContent = state.playing && !armed ? "Pause" : "Play";
+    this.playButton.disabled = state.effect === "manual" && !armed;
     setUnlessFocused(this.effectSelect, state.effect);
     for (const [name, { input, output, log }] of this.sliders) {
       const toSlider = (x: number) => (log ? Math.log10(x) : x);
@@ -241,8 +267,32 @@ export class Controls {
       : "Ripple centre: middle";
     setUnlessFocused(this.rowsInput, String(state.rows));
     setUnlessFocused(this.colsInput, String(state.cols));
-    this.hardware.textContent =
-      state.hardware === "unavailable" ? "Hardware output: not available (simulation only)." : `Hardware: ${state.hardware}`;
+    this.showHardware(state);
+  }
+
+  private hardwareArmed(): boolean {
+    return this.state?.hardware.state === "armed";
+  }
+
+  private showHardware(state: StateMessage): void {
+    const hw = state.hardware;
+    this.hardwareButtons.hidden = !hw.available;
+    if (!hw.available) {
+      this.hardwareState.textContent = "Not available (simulation only).";
+      this.hardwareError.textContent = "";
+    } else {
+      const progress = hw.state === "arming" ? ` (${hw.armed_channels} of 8 channels on)` : "";
+      const simulated = hw.simulated ? ", simulated controller" : "";
+      this.hardwareState.textContent = `Hardware: ${hw.state}${progress}${simulated}`;
+      this.hardwareError.textContent = hw.error ?? "";
+    }
+    const oneByEight = state.rows === 1 && state.cols === 8;
+    this.armButton.disabled = !(["disconnected", "stopped", "off"].includes(hw.state) && oneByEight);
+    this.stopButton.disabled = !["arming", "armed", "running", "paused"].includes(hw.state);
+    this.disconnectButton.disabled = ["disconnected", "unavailable"].includes(hw.state);
+    // The server refuses set_grid until the hardware is disconnected.
+    const gridLocked = !["disconnected", "unavailable"].includes(hw.state);
+    this.rowsInput.disabled = this.colsInput.disabled = this.applyGrid.disabled = gridLocked;
   }
 
   showFrame(frame: FrameMessage): void {

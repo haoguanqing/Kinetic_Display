@@ -3,11 +3,12 @@ import math
 import pytest
 
 from kinetic.engine import Engine
+from kinetic.hardware import HardwareError
 from kinetic.protocol import ProtocolError, apply_message, error_message, state_message
 
 
 def msg(type_, **fields):
-    return {"type": type_, "v": 2, **fields}
+    return {"type": type_, "v": 3, **fields}
 
 
 def started_engine(**kwargs):
@@ -31,15 +32,15 @@ def assert_rejected_without_change(engine, message):
     [
         [],
         "play",
-        {"v": 2},  # no type
+        {"v": 3},  # no type
         {"type": "play"},  # no version
-        {"type": "play", "v": 1},  # the old protocol, before the wave terms changed
-        {"type": "play", "v": 3},
+        {"type": "play", "v": 2},  # the old protocol, before hardware control
+        {"type": "play", "v": 4},
         {"type": "play", "v": True},
-        {"type": "dance", "v": 2},
-        {"type": "play", "v": 2, "extra": 1},
-        {"type": [], "v": 2},  # unhashable type
-        {"type": {}, "v": 2},
+        {"type": "dance", "v": 3},
+        {"type": "play", "v": 3, "extra": 1},
+        {"type": [], "v": 3},  # unhashable type
+        {"type": {}, "v": 3},
     ],
 )
 def test_rejects_malformed_envelopes(message):
@@ -208,9 +209,110 @@ def test_set_pixels_rejects_invalid_pixels(pixels):
 # --- hardware ------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("type_", ["hw_arm", "hw_stop"])
-def test_hardware_messages_are_refused_until_hardware_output_exists(type_):
-    assert_rejected_without_change(started_engine(), msg(type_))
+class StubHardware:
+    """Records the calls protocol makes; raises HardwareError when told to."""
+
+    def __init__(self, state="disconnected", fail=None):
+        self.state = state
+        self.fail = fail
+        self.calls = []
+
+    def _call(self, name, *args):
+        self.calls.append((name, *args))
+        if self.fail:
+            raise HardwareError(self.fail)
+
+    def arm(self, rows, cols):
+        self._call("arm", rows, cols)
+
+    def stop(self):
+        self._call("stop")
+
+    def disconnect(self):
+        self._call("disconnect")
+
+    def play(self):
+        self.calls.append(("play",))
+
+    def pause(self):
+        self.calls.append(("pause",))
+
+    def status(self):
+        return {"available": True, "state": self.state, "error": None, "armed_channels": 0, "simulated": True}
+
+
+@pytest.mark.parametrize("type_", ["hw_arm", "hw_stop", "hw_disconnect"])
+def test_hardware_messages_are_refused_without_hardware(type_):
+    engine = started_engine()
+    with pytest.raises(ProtocolError, match="--hardware"):
+        apply_message(engine, msg(type_))
+
+
+@pytest.mark.parametrize(
+    ("type_", "call"),
+    [("hw_arm", ("arm", 1, 8)), ("hw_stop", ("stop",)), ("hw_disconnect", ("disconnect",))],
+)
+def test_hardware_messages_reach_the_hardware(type_, call):
+    hardware = StubHardware()
+    apply_message(started_engine(), msg(type_), hardware)
+    assert hardware.calls == [call]
+
+
+def test_arm_passes_the_current_grid():
+    hardware = StubHardware()
+    apply_message(started_engine(rows=8, cols=8), msg("hw_arm"), hardware)
+    assert hardware.calls == [("arm", 8, 8)]
+
+
+@pytest.mark.parametrize("type_", ["hw_arm", "hw_stop", "hw_disconnect"])
+def test_hardware_refusals_are_protocol_errors(type_):
+    hardware = StubHardware(fail="Hardware is not armed")
+    with pytest.raises(ProtocolError, match="not armed"):
+        apply_message(started_engine(), msg(type_), hardware)
+
+
+@pytest.mark.parametrize("type_", ["hw_arm", "hw_stop", "hw_disconnect"])
+def test_hardware_messages_take_no_fields(type_):
+    hardware = StubHardware()
+    with pytest.raises(ProtocolError):
+        apply_message(started_engine(), msg(type_, force=True), hardware)
+    assert hardware.calls == []
+
+
+def test_play_and_pause_reach_the_hardware():
+    hardware = StubHardware()
+    engine = started_engine()
+    apply_message(engine, msg("pause"), hardware)
+    assert engine.playing is False
+    apply_message(engine, msg("play"), hardware)
+    assert engine.playing is True
+    assert hardware.calls == [("pause",), ("play",)]
+
+
+@pytest.mark.parametrize("state", ["arming", "armed", "running", "paused", "stopping", "stopped", "off"])
+def test_set_grid_needs_the_hardware_disconnected(state):
+    engine = started_engine()
+    before = dict(vars(engine))
+    with pytest.raises(ProtocolError, match="[Dd]isconnect"):
+        apply_message(engine, msg("set_grid", rows=8, cols=8), StubHardware(state=state))
+    assert vars(engine) == before
+
+
+def test_set_grid_with_hardware_disconnected():
+    engine = started_engine()
+    apply_message(engine, msg("set_grid", rows=8, cols=8), StubHardware(state="disconnected"))
+    assert (engine.rows, engine.cols) == (8, 8)
+
+
+def test_state_message_carries_the_hardware_status():
+    engine = started_engine()
+    assert state_message(engine, StubHardware(state="armed"))["hardware"] == {
+        "available": True,
+        "state": "armed",
+        "error": None,
+        "armed_channels": 0,
+        "simulated": True,
+    }
 
 
 # --- server messages ----------------------------------------------------------------------
@@ -221,7 +323,7 @@ def test_state_message():
     engine.playing = False
     assert state_message(engine) == {
         "type": "state",
-        "v": 2,
+        "v": 3,
         "effect": "wave",
         "playing": False,
         "rows": 2,
@@ -242,7 +344,13 @@ def test_state_message():
         },
         "ripple_center": None,
         "max_cells": 4096,
-        "hardware": "unavailable",
+        "hardware": {
+            "available": False,
+            "state": "unavailable",
+            "error": None,
+            "armed_channels": 0,
+            "simulated": False,
+        },
     }
 
 
@@ -255,7 +363,7 @@ def test_state_message_reports_a_ripple_centre():
 def test_error_message():
     assert error_message("No pixel at row 0, col 9", "set_pixels") == {
         "type": "error",
-        "v": 2,
+        "v": 3,
         "message": "No pixel at row 0, col 9",
         "request": "set_pixels",
     }

@@ -1,6 +1,6 @@
 // Message shapes shared with kinetic/protocol.py and kinetic/engine.py (guide §2).
 
-export const PROTOCOL_VERSION = 2; // must match kinetic/engine.py
+export const PROTOCOL_VERSION = 3; // must match kinetic/engine.py
 
 export type Effect = "wave" | "ripple" | "manual";
 
@@ -39,7 +39,27 @@ export interface StateMessage {
   limits: Record<keyof WaveParams, [number, number]>;
   ripple_center: Cell | null; // null is the grid's middle
   max_cells: number;
-  hardware: string;
+  hardware: HardwareStatus;
+}
+
+/** kinetic/hardware.py's states; "unavailable" when the server runs without hardware. */
+export type HardwareState =
+  | "unavailable"
+  | "disconnected"
+  | "arming"
+  | "armed"
+  | "running"
+  | "paused"
+  | "stopping"
+  | "stopped"
+  | "off";
+
+export interface HardwareStatus {
+  available: boolean;
+  state: HardwareState;
+  error: string | null; // a fault stays here until the next successful arm
+  armed_channels: number;
+  simulated: boolean; // --fake-hardware
 }
 
 export interface ErrorMessage {
@@ -65,4 +85,7 @@ export type ClientRequest =
   | { type: "set_effect"; effect: "ripple"; params?: Partial<WaveParams> & { center?: Cell | null } }
   | { type: "set_effect"; effect: "manual" }
   | { type: "set_grid"; rows: number; cols: number }
-  | { type: "set_pixels"; pixels: Pixel[] };
+  | { type: "set_pixels"; pixels: Pixel[] }
+  | { type: "hw_arm" }
+  | { type: "hw_stop" }
+  | { type: "hw_disconnect" };

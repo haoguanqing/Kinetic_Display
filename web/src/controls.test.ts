@@ -2,14 +2,22 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { Controls, fitAmplitude } from "./controls";
 import type { GridView } from "./gridView";
-import type { ClientRequest, StateMessage } from "./protocol";
+import type { ClientRequest, HardwareStatus, StateMessage } from "./protocol";
 
 // The panel uses only these from the 3D view; the real view needs WebGL.
 const fakeView = { cols: 8, select() {}, view3d() {}, viewSide() {}, setLayout() {} } as unknown as GridView;
 
+const NO_HARDWARE: HardwareStatus = {
+  available: false,
+  state: "unavailable",
+  error: null,
+  armed_channels: 0,
+  simulated: false,
+};
+
 const STATE: StateMessage = {
   type: "state",
-  v: 2,
+  v: 3,
   effect: "wave",
   playing: true,
   rows: 1,
@@ -18,7 +26,7 @@ const STATE: StateMessage = {
   limits: { wavelength: [2, 1024], travel_speed: [0, 20], amplitude: [0, 0.5], offset: [0, 1], direction: [-180, 180] },
   ripple_center: null,
   max_cells: 4096,
-  hardware: "unavailable",
+  hardware: NO_HARDWARE,
 };
 
 let controls: Controls;
@@ -30,7 +38,7 @@ beforeEach(() => {
   controls = new Controls(document.body, (request) => sent.push(request), fakeView, { spacing: 30, travel: 20 });
   controls.showFrame({
     type: "frame",
-    v: 2,
+    v: 3,
     seq: 0,
     t: 0,
     rows: 1,
@@ -126,6 +134,89 @@ describe("fitAmplitude", () => {
   it("changes nothing when the amplitude already fits", () => {
     expect(fitAmplitude(0.5, 0.5)).toBe(0.5);
     expect(fitAmplitude(0.29, 0.71)).toBe(0.29);
+  });
+});
+
+describe("hardware", () => {
+  const hardware = (status: Partial<HardwareStatus>): StateMessage => ({
+    ...STATE,
+    hardware: { available: true, state: "disconnected", error: null, armed_channels: 0, simulated: false, ...status },
+  });
+  const hardwareText = () => document.querySelector(".hardware-state")!.textContent;
+
+  it("shows no hardware controls in simulation only", () => {
+    controls.showState(STATE);
+    expect(button("Arm").closest("div")!.hidden).toBe(true);
+    expect(hardwareText()).toContain("Not available");
+  });
+
+  it("sends the hardware commands", () => {
+    controls.showState(hardware({ state: "disconnected" }));
+    button("Arm").click();
+    controls.showState(hardware({ state: "running" }));
+    button("Stop").click();
+    button("Disconnect").click();
+    expect(sent).toEqual([{ type: "hw_arm" }, { type: "hw_stop" }, { type: "hw_disconnect" }]);
+  });
+
+  it.each([
+    ["disconnected", { Arm: true, Stop: false, Disconnect: false }],
+    ["arming", { Arm: false, Stop: true, Disconnect: true }],
+    ["armed", { Arm: false, Stop: true, Disconnect: true }],
+    ["running", { Arm: false, Stop: true, Disconnect: true }],
+    ["paused", { Arm: false, Stop: true, Disconnect: true }],
+    ["stopping", { Arm: false, Stop: false, Disconnect: true }],
+    ["stopped", { Arm: true, Stop: false, Disconnect: true }],
+    ["off", { Arm: true, Stop: false, Disconnect: true }],
+  ] as const)("in %s, enables %j", (state, enabled) => {
+    controls.showState(hardware({ state }));
+    for (const [name, on] of Object.entries(enabled)) expect(button(name).disabled).toBe(!on);
+  });
+
+  it("offers Arm only on the 1 × 8 grid", () => {
+    controls.showState({ ...hardware({ state: "disconnected" }), rows: 8, cols: 8 });
+    expect(button("Arm").disabled).toBe(true);
+  });
+
+  it.each(["arming", "armed", "running", "stopped", "off"] as const)(
+    "locks the grid unless the hardware is disconnected (%s)",
+    (state) => {
+      controls.showState(hardware({ state }));
+      expect(button("Apply").disabled).toBe(true);
+      expect(input("rows", "number").disabled).toBe(true);
+    },
+  );
+
+  it("unlocks the grid once disconnected", () => {
+    controls.showState(hardware({ state: "running" }));
+    controls.showState(hardware({ state: "disconnected" }));
+    expect(button("Apply").disabled).toBe(false);
+  });
+
+  it("plays armed hardware even while the engine is already playing", () => {
+    controls.showState({ ...hardware({ state: "armed" }), playing: true });
+    expect(button("Play").disabled).toBe(false);
+    button("Play").click();
+    expect(sent).toEqual([{ type: "play" }]);
+  });
+
+  it("plays armed hardware in manual mode too", () => {
+    controls.showState({ ...hardware({ state: "armed" }), effect: "manual" });
+    expect(button("Play").disabled).toBe(false);
+  });
+
+  it("shows arming progress and a simulated controller", () => {
+    controls.showState(hardware({ state: "arming", armed_channels: 3, simulated: true }));
+    expect(hardwareText()).toContain("arming");
+    expect(hardwareText()).toContain("3 of 8");
+    expect(hardwareText()).toContain("simulated");
+  });
+
+  it("keeps showing a latched fault", () => {
+    controls.showState(hardware({ state: "off", error: "Maestro reported errors 0x0020" }));
+    expect(document.querySelector(".hardware-error")!.textContent).toContain("0x0020");
+    controls.showState(hardware({ state: "arming" }));
+    expect(document.querySelector(".hardware-error")!.textContent).toBe("");
   });
 });
 

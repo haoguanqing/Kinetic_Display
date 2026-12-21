@@ -5,12 +5,15 @@ controller; outputs receive Frames.
 """
 
 import asyncio
+import logging
 import math
 import time
 from dataclasses import dataclass, field
 
-PROTOCOL_VERSION = 2  # bump on any incompatible message change; 2 = standard wave terms and the ripple
+PROTOCOL_VERSION = 3  # bump on any incompatible message change. 2: wave terms and ripple. 3: hardware control
 MAX_CELLS = 4096  # resource limit, e.g. 64 x 64
+
+log = logging.getLogger(__name__)
 
 
 def _is_real(x):
@@ -158,16 +161,23 @@ class Engine:
     _last: Frame | None = field(default=None, init=False, repr=False)
     _manual: tuple[float, ...] | None = field(default=None, init=False, repr=False)
     _manual_grid: tuple[int, int] | None = field(default=None, init=False, repr=False)
+    _shown: Frame | None = field(default=None, init=False, repr=False)
+
+    def show(self, frame):
+        """Record the frame the outputs actually show (after the motion limiter), so switching to
+        manual mode starts from what is on screen rather than from the engine's own last frame."""
+        self._shown = frame
 
     def _manual_fits(self):
         # Compare the dimensions, not the cell count: 1 x 8 and 2 x 4 both have eight cells.
         return self._manual is not None and self._manual_grid == (self.rows, self.cols)
 
     def _shown_heights(self):
-        """The last frame's heights if it matches the current grid, otherwise mid height everywhere."""
-        last = self._last
-        if last is not None and (last.rows, last.cols) == (self.rows, self.cols):
-            return last.heights
+        """What is shown, if it matches the current grid: the outputs' frame, else the engine's own
+        last frame, else mid height everywhere."""
+        for frame in (self._shown, self._last):
+            if frame is not None and (frame.rows, frame.cols) == (self.rows, self.cols):
+                return frame.heights
         return (0.5,) * (self.rows * self.cols)
 
     def _manual_base(self):
@@ -242,6 +252,8 @@ async def run_loop(engine, emit, rate_hz=25.0, clock=time.monotonic, sleep=async
         k += 1
         now = clock()
         if start + k * interval < now:
-            k = math.floor((now - start) / interval) + 1
+            missed = math.floor((now - start) / interval) + 1 - k
+            log.warning("Tick ran %.0f ms late: skipped %d tick deadlines", (now - start - k * interval) * 1000, missed)
+            k += missed
         await sleep(max(0.0, start + k * interval - now))
         now = clock()

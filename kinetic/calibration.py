@@ -27,6 +27,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from kinetic.engine import is_finite_number
+from kinetic.jsonfile import read_json
 from kinetic.maestro import CHANNELS, MAX_PULSE_US, is_quarter_us
 
 VERSION = 1
@@ -192,22 +193,12 @@ def to_json_obj(cal):
     return {"version": VERSION, "positions": positions, "shared_range_mm": shared}
 
 
-def _no_duplicate_keys(pairs):
-    obj = {}
-    for key, value in pairs:
-        if key in obj:
-            raise ValueError(f"duplicate key {key!r}")
-        obj[key] = value
-    return obj
-
-
 def load_calibration(path):
     """Load and validate a calibration file. A missing file raises FileNotFoundError."""
-    raw = Path(path).read_bytes()
     try:
-        obj = json.loads(raw.decode("utf-8"), object_pairs_hook=_no_duplicate_keys)
-    except (ValueError, RecursionError) as e:  # UnicodeDecodeError and JSONDecodeError are ValueErrors
-        raise CalibrationError(f"{path} is not valid UTF-8 JSON: {e}") from None
+        obj = read_json(path)
+    except ValueError as e:
+        raise CalibrationError(str(e)) from None
     return parse_calibration(obj)
 
 

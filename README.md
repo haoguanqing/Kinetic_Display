@@ -43,7 +43,22 @@ Then start the server from the repository root and open <http://127.0.0.1:8765/>
 .venv/bin/python -m kinetic.server
 ```
 
-On Windows, run `.\.venv\Scripts\python.exe -m kinetic.server`. The server listens on localhost only; `--http-port` changes the port. Hardware output isn't available yet (M4).
+On Windows, run `.\.venv\Scripts\python.exe -m kinetic.server`. The server listens on localhost only; `--http-port` changes the port. Every frame goes through the motion limiter, whose limits and rest pose are in `config/motion.json`.
+
+### Drive the row from the simulator
+
+Start the server with `--hardware --port <port>`. It needs all eight positions in `calibration/calibration.json`. The Hardware panel then shows Arm, Stop and Disconnect; nothing moves until you press Arm.
+
+```bash
+.venv/bin/python -m kinetic.server --hardware --port <port>
+```
+
+- **Arm** connects, then switches the channels on one at a time at the rest pose. Once armed, the row holds the rest pose until you press **Play**.
+- **Stop** ramps to the rest pose and holds it. **Disconnect** turns every channel off and closes the port. The grid can only be changed while disconnected.
+- A fault (a controller error, a serial timeout, a write failure, a stall) turns every channel off at once. The panel shows the reason until you arm again.
+- If the browser tab that armed the row closes, the server stops the row.
+
+`--fake-hardware` runs the same controls against a stand-in controller, so you can try them without the Maestro.
 
 ## Hardware tools
 
@@ -91,8 +106,12 @@ kinetic/   Python package
   ports.py     lists Pololu serial ports
   bench.py     single-channel bench test
   jog.py       calibration jog tool
-  fakeserial.py  stand-in serial port for tests
+  fakeserial.py  stand-in serial port for tests and --fake-hardware
+  motion.py    motion limiter and motion config
+  hardware.py  hardware output: arm/stop state machine and per-tick writes
+  jsonfile.py  strict reading of the committed JSON files
 calibration/  measured calibration data (written by the jog tool)
+config/       motion.json: speed and acceleration limits, rest pose, arming stagger
 tests/     pytest suite
 web/       Vite + TypeScript + Three.js simulator
 doc/       design guide and implementation plan (doc/deprecated/ holds the first drafts)

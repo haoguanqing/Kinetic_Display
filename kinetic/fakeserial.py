@@ -25,8 +25,10 @@ class ErrorRegister:
 
 
 class FakeSerial:
-    def __init__(self, replies=None, pending=b""):
+    def __init__(self, replies=None, pending=b"", record=True):
+        """record=False keeps no log of writes, for a long-running stand-in (--fake-hardware)."""
         self.replies = dict(replies or {})
+        self.record = record
         self.writes = []
         self.fail_writes = False  # set True to make writes fail like a pyserial write timeout
         self.is_open = True
@@ -45,7 +47,8 @@ class FakeSerial:
                 raise serial.PortNotOpenError()
             if self.fail_writes:
                 raise serial.SerialTimeoutException("Write timeout")
-            self.writes.append(data)
+            if self.record:
+                self.writes.append(data)
             reply = self.replies.get(data, b"")
             self._input += reply() if callable(reply) else reply
         return len(data)
