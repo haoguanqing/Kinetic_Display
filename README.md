@@ -5,6 +5,7 @@ The goal is a wall-mounted kinetic mirror for a living room. A camera sees a per
 This repo contains the animation engine, browser simulator and USB driver for a single row of eight actuators. Everything runs natively on macOS and Windows. The camera experiment belongs in the simulator first. Camera input and a full physical panel are still future work.
 
 - Start with the [project brief](doc/project_brief.md) for the intended experience, constraints and preferred portrait layout.
+- Resume the [hardware discussion](doc/hardware_handoff.md) with the SG90 linear mechanism, tile wiring, power choices and cost estimates.
 - Explore the [brainstorm](doc/brainstorm.md) for hardware options, trade-offs and experiments.
 - Use the [design guide](doc/Kinetic_Display_Prototype_EN_revised.md) for the current prototype.
 - See the [implementation plan](doc/implementation_plan.md) for software milestones and status.
@@ -118,5 +119,5 @@ calibration/  measured calibration data (written by the jog tool)
 config/       motion.json: speed and acceleration limits, rest pose, arming stagger
 tests/     pytest suite
 web/       Vite + TypeScript + Three.js simulator
-doc/       project brief, brainstorm, prototype guide and software plan
+doc/       project brief, hardware handoff, brainstorm, prototype guide and software plan
 ```
