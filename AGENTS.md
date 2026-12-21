@@ -12,7 +12,7 @@
 - Write tests first for engine, limiter, protocol and driver code. Run them with `.venv/bin/python -m pytest` (Windows: `.\.venv\Scripts\python.exe -m pytest`). Front-end tests run with `npm test` in `web/`.
 - Pin exact versions of direct Python dependencies in `requirements.txt`. Commit `web/package-lock.json`.
 - The engine knows nothing about Three.js or the controller. Outputs consume `Frame`s.
-- Never choose a serial port automatically. Nothing moves hardware unless the server was started with `--hardware --port <port>`.
+- Never choose a serial port automatically. Only these move hardware, each with an explicit `--port <port>`: the server started with `--hardware --port <port>`, and the bring-up tools `python -m kinetic.bench` and `python -m kinetic.jog`. Tests use FakeSerial and never open a real port.
 
 ## Git workflow
 

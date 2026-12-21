@@ -12,7 +12,7 @@ This file defines the software milestones for this repo: their order and when ea
 - Work on the long-lived `dev` branch. Push `dev`, open a pull request from `dev` into `main`, and merge it with a merge commit. Details are in `AGENTS.md`.
 - Write tests first for engine, limiter, protocol and driver code.
 - CI must pass on macOS and Windows before merging.
-- Nothing in this repo moves hardware unless the server was started with `--hardware --port <port>` (guide §2).
+- Only the server started with `--hardware --port <port>` (guide §2) and the bring-up tools `kinetic.bench` and `kinetic.jog` (guide §5–6) move hardware, each with an explicit `--port`. Tests use FakeSerial and never open a real port.
 
 ## Milestones
 
@@ -20,7 +20,7 @@ This file defines the software milestones for this repo: their order and when ea
 | --- | --- | --- |
 | M1 | Repo setup, Frame contract, animation engine | Done: CI passed on macOS and Windows |
 | M2 | Interactive simulator | In progress: works on macOS; needs a run on the Windows PC |
-| M3 | Hardware driver against FakeSerial | Not started |
+| M3 | Hardware driver against FakeSerial | In review: tests pass on macOS; awaiting CI on the pull request |
 | M4 | Motion limiter, hardware output, fault handling | Not started |
 | M5 | Fabric view | Not started |
 
@@ -62,6 +62,11 @@ This does not depend on M2. It can run alongside M2, and must be ready by the ti
 - Port listing filtered by Pololu's USB vendor ID. An explicit `--port` is always required.
 - `python -m kinetic.bench` and `python -m kinetic.jog`.
 - FakeSerial, which records writes and returns scripted replies.
+- Decided:
+  - Calibration lives in `calibration/calibration.json`; its schema is in `kinetic/calibration.py`. Positions may be missing while calibrating; the full-row mapping needs all eight.
+  - There's no port file: `--port` is given on every run.
+  - The jog tool takes typed commands, so it needs no OS-specific keyboard code. It records endpoints with `mark` and writes them with `save`.
+  - Ports are filtered on Pololu's vendor ID, 0x1FFB, only.
 
 **Done when:**
 
