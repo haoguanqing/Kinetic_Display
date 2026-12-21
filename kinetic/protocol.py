@@ -6,6 +6,7 @@ a typo is reported instead of silently ignored.
 """
 
 from kinetic.engine import MAX_CELLS, PROTOCOL_VERSION, check_grid, is_finite_number
+from kinetic.hardware import HardwareError
 
 # Parameters of the travelling effects (wave and ripple), with inclusive limits; lengths are in heads.
 # A wave shorter than 2 heads can't be shown on the heads. At most 20 heads/s keeps the motion under half a
@@ -36,17 +37,21 @@ def _check_fields(obj, required, optional=(), what="message"):
         raise ProtocolError(f"{what} has unknown fields: {', '.join(unknown)}")
 
 
-def _play(engine, message):
+def _play(engine, message, hardware):
     _check_fields(message, ("type", "v"))
     engine.playing = True
+    if hardware is not None:
+        hardware.play()  # armed hardware holds the rest pose until this
 
 
-def _pause(engine, message):
+def _pause(engine, message, hardware):
     _check_fields(message, ("type", "v"))
     engine.playing = False
+    if hardware is not None:
+        hardware.pause()
 
 
-def _set_effect(engine, message):
+def _set_effect(engine, message, hardware):
     _check_fields(message, ("type", "v", "effect"), ("params",))
     effect = message["effect"]
     if effect == "manual":
@@ -91,8 +96,10 @@ def _ripple_center(engine, value):
     return (row, col)
 
 
-def _set_grid(engine, message):
+def _set_grid(engine, message, hardware):
     _check_fields(message, ("type", "v", "rows", "cols"))
+    if hardware is not None and hardware.state != "disconnected":
+        raise ProtocolError("Stop and disconnect the hardware before changing the grid")
     try:
         check_grid(message["rows"], message["cols"])
     except ValueError as e:
@@ -101,7 +108,7 @@ def _set_grid(engine, message):
     engine.ripple_center = None  # the old centre may not exist on the new grid
 
 
-def _set_pixels(engine, message):
+def _set_pixels(engine, message, hardware):
     _check_fields(message, ("type", "v", "pixels"))
     pixels = message["pixels"]
     if not isinstance(pixels, list) or not pixels:
@@ -118,8 +125,22 @@ def _set_pixels(engine, message):
         raise ProtocolError(str(e)) from None
 
 
-def _hardware(engine, message):
-    raise ProtocolError("Hardware output is not available in this version")
+def _hardware_command(command):
+    def handler(engine, message, hardware):
+        _check_fields(message, ("type", "v"))
+        if hardware is None:
+            raise ProtocolError(
+                "Hardware output is not available: start the server with --hardware --port <port>, or --fake-hardware"
+            )
+        try:
+            if command == "arm":
+                hardware.arm(engine.rows, engine.cols)
+            else:
+                getattr(hardware, command)()
+        except HardwareError as e:
+            raise ProtocolError(str(e)) from None
+
+    return handler
 
 
 _HANDLERS = {
@@ -128,13 +149,20 @@ _HANDLERS = {
     "set_effect": _set_effect,
     "set_grid": _set_grid,
     "set_pixels": _set_pixels,
-    "hw_arm": _hardware,
-    "hw_stop": _hardware,
+    "hw_arm": _hardware_command("arm"),
+    "hw_stop": _hardware_command("stop"),
+    "hw_disconnect": _hardware_command("disconnect"),
 }
 
+UNAVAILABLE = {"available": False, "state": "unavailable", "error": None, "armed_channels": 0, "simulated": False}
 
-def apply_message(engine, message):
-    """Apply one browser message to the engine. Raises ProtocolError and changes nothing if it is invalid."""
+
+def apply_message(engine, message, hardware=None):
+    """Apply one browser message to the engine and, if the server has one, the hardware output.
+
+    Raises ProtocolError and changes nothing if the message is invalid or refused. A refused hw_arm
+    may still record its reason in the hardware status.
+    """
     if not isinstance(message, dict):
         raise ProtocolError("A message must be a JSON object")
     version = message.get("v")
@@ -143,10 +171,10 @@ def apply_message(engine, message):
     kind = message.get("type")
     if not isinstance(kind, str) or kind not in _HANDLERS:  # a list or object can't be a dict key
         raise ProtocolError(f"Unknown message type {kind!r}")
-    _HANDLERS[kind](engine, message)
+    _HANDLERS[kind](engine, message, hardware)
 
 
-def state_message(engine):
+def state_message(engine, hardware=None):
     return {
         "type": "state",
         "v": PROTOCOL_VERSION,
@@ -160,7 +188,7 @@ def state_message(engine):
             None if engine.ripple_center is None else dict(zip(("row", "col"), engine.ripple_center))
         ),
         "max_cells": MAX_CELLS,
-        "hardware": "unavailable",
+        "hardware": hardware.status() if hardware is not None else dict(UNAVAILABLE),
     }
 
 

@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "max_speed_mm_s": 30,
+  "max_accel_mm_s2": 300,
+  "rest_height": 0.0,
+  "arm_stagger_s": 0.5,
+  "simulated_travel_mm": 20
+}

@@ -121,7 +121,7 @@ def test_frame_message_matches_protocol():
     frame = Frame(seq=3, t=0.12, rows=1, cols=2, heights=[0.25, 1])
     assert frame.to_message() == {
         "type": "frame",
-        "v": 2,
+        "v": 3,
         "seq": 3,
         "t": 0.12,
         "rows": 1,
@@ -370,6 +370,40 @@ def test_use_manual_holds_the_heights_shown():
     engine.tick(0.0)
     engine.use_manual()
     # A playing wave would have moved a quarter cycle.
+    assert engine.tick(1.0).heights == pytest.approx((0.5, 1.0, 0.5, 0.0), abs=1e-12)
+
+
+def test_manual_mode_starts_from_the_frame_the_outputs_show():
+    # The limiter (or the hardware's rest pose) can make the shown frame differ from the engine's own.
+    engine = four_head_wave()
+    engine.tick(0.0)  # the engine's own frame is [0.5, 1.0, 0.5, 0.0]
+    engine.show(Frame(0, 0.0, 1, 4, [0.1, 0.2, 0.3, 0.4]))
+    engine.set_pixels([(0, 3, 0.75)])
+    # Only the edited pixel changes from what was on screen.
+    assert engine.tick(1.0).heights == (0.1, 0.2, 0.3, 0.75)
+
+
+def test_use_manual_holds_the_frame_the_outputs_show():
+    engine = four_head_wave()
+    engine.tick(0.0)
+    engine.show(Frame(0, 0.0, 1, 4, [0.0, 0.0, 0.0, 0.0]))
+    engine.use_manual()
+    assert engine.tick(1.0).heights == (0.0, 0.0, 0.0, 0.0)
+
+
+def test_a_shown_frame_of_another_grid_is_ignored():
+    engine = four_head_wave()
+    engine.tick(0.0)
+    engine.show(Frame(0, 0.0, 1, 8, [0.0] * 8))
+    engine.use_manual()
+    assert engine.tick(1.0).heights == pytest.approx((0.5, 1.0, 0.5, 0.0), abs=1e-12)
+
+
+def test_shown_frames_do_not_change_a_paused_wave():
+    engine = four_head_wave()
+    engine.tick(0.0)
+    engine.playing = False
+    engine.show(Frame(0, 0.0, 1, 4, [0.0, 0.0, 0.0, 0.0]))
     assert engine.tick(1.0).heights == pytest.approx((0.5, 1.0, 0.5, 0.0), abs=1e-12)
 
 

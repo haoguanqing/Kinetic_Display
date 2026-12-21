@@ -65,6 +65,13 @@ def test_error_register_replies_low_byte_first_and_clears():
     assert port.read(2) == b"\x20\x00"
 
 
+def test_unrecorded_port_still_answers():
+    port = FakeSerial(replies={b"\xa1": b"\x00\x00"}, record=False)
+    port.write(b"\xa1")
+    assert port.writes == []
+    assert port.read(2) == b"\x00\x00"
+
+
 def test_failing_writes_raise_like_pyserial_and_are_not_recorded():
     port = FakeSerial()
     port.fail_writes = True

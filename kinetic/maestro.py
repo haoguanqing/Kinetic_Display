@@ -112,6 +112,9 @@ def off_failed_message(channel, error):
     )
 
 
-def open_maestro(port_name):
-    """Open the Maestro Command Port. In USB Dual Port mode the baud rate doesn't set servo timing."""
-    return serial.Serial(port_name, 115200, timeout=1, write_timeout=1)
+def open_maestro(port_name, timeout=1.0):
+    """Open the Maestro Command Port. In USB Dual Port mode the baud rate doesn't set servo timing.
+
+    timeout is used for reads and writes alike; the server's real-time driver passes a short one.
+    """
+    return serial.Serial(port_name, 115200, timeout=timeout, write_timeout=timeout)

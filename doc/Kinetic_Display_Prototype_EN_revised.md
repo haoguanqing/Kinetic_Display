@@ -160,7 +160,7 @@ The engine and the hardware driver live in the Python process, so every control 
 | `play` / `pause` | Start or stop the phase advancing. |
 | `set_grid` | Change rows and cols. Refused while hardware is armed. |
 | `set_pixels` | Manual mode: set target heights for one or more pixels. Manual control is an engine effect, so the hardware gets it too. |
-| `hw_arm` / `hw_stop` | Arm or stop the hardware output. Refused unless the server was started with `--hardware --port <port>`. |
+| `hw_arm` / `hw_stop` / `hw_disconnect` | Arm, stop or disconnect the hardware output. Refused unless the server was started with `--hardware --port <port>` (or `--fake-hardware`, which runs the same state machine against a stand-in controller). |
 
 The server sends three message types to the browser:
 
@@ -462,14 +462,15 @@ Use the appropriate virtual-environment Python interpreter to run `-m kinetic.be
 
 | State | Meaning | Next |
 | --- | --- | --- |
-| Disconnected | Port closed. | Connect: open the port and confirm with Get Errors. |
-| Connected | Port open, all channels Off (no pulses). | Arm. |
-| Armed | Enable channels one at a time, about 0.5 s apart to limit inrush, at the rest pose. A channel that was Off can jump to its first target at full speed, ignoring the speed limits [9]. So choose a rest pose close to where the heads sit when limp, and keep the mechanism clear. | Run, Stop. |
+| Disconnected | Port closed. | Arm: open the port, confirm with Get Errors, then arm. |
+| Arming | Enable channels one at a time, about 0.5 s apart to limit inrush, at the rest pose. Never enable two in one tick, even after a late tick. A channel that was Off can jump to its first target at full speed, ignoring the speed limits [9]. So choose a rest pose close to where the heads sit when limp, and keep the mechanism clear. | Armed, Stop. |
+| Armed | All channels on, holding the rest pose until an explicit Play, even if the simulator is already playing. | Run, Stop. |
 | Running | A limited frame is sent every tick. | Pause, Stop, error. |
-| Paused | Hold the current target. Keep re-sending it every tick as the heartbeat for the serial timeout. | Run, Stop. |
-| Stopped | Ramp to the rest pose through the limiter, then hold or switch Off. Which one depends on the real load; decide with the fabric fitted (§8). | Arm, Disconnect. |
+| Paused | The animation phase is frozen and the limiter settles on the frozen frame. Keep re-sending the target every tick as the heartbeat for the serial timeout. | Run, Stop. |
+| Stopped | Ramp to the rest pose through the limiter, then hold. Hold or Off depends on the real load; decide with the fabric fitted (§8). Until then, Disconnect switches everything Off. | Arm, Disconnect. |
+| Off | A fault switched every channel Off at once, without a ramp. The fault stays reported until the next successful Arm. | Arm, Disconnect. |
 
-Any error goes to Stopped if the port still works, otherwise to Disconnected. Errors include a write failure, an invalid frame, or Get Errors reporting anything other than a serial timeout. If the program dies without reaching Stopped, the serial timeout switches the pulses Off. The physical DC disconnect remains the emergency stop.
+Every tick sends one Get Errors, then one Set Multiple Targets. Any error switches every channel Off at once and goes to Off if the port still works, otherwise to Disconnected. Nothing moves again until an explicit Arm. Errors include a write failure, a lost reply, an invalid frame, a gap between sends long enough that the controller's serial timeout may have fired, any bit from Get Errors, and the animation loop itself stopping. A serial timeout left over from before the session is ignored when connecting. During a session it is a fault, because the controller has already switched the pulses Off and the next target would switch them on again at full speed. If the browser that armed the hardware disconnects, the server stops the hardware. If the program dies without reaching Stopped, the serial timeout switches the pulses Off. The physical DC disconnect remains the emergency stop.
 
 ### Frame rate on hardware
 
