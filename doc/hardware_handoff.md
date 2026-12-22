@@ -2,7 +2,9 @@
 
 ## Pick up here
 
-**Explore a roughly $1 SG90 positional servo driving a DIY linear mechanism for one pixel.** The next conversation should compare mechanisms, sketch how they fit in the wall panel and identify the simplest one to prototype. We paused before choosing a design. No purchase, physical test or measured SG90 result is recorded here.
+**Simplify power and wiring before designing parts.** Start with [one SG90 on the bench](#one-servo-on-the-bench) if a Maestro is available. For a 16-servo tile, [two Matek boards](#lower-cost-power-for-one-tile) bring the power estimate to **$109–124** at the lowest advertised prices. Compare that with a single USB controller that can also distribute motor power. The [system architecture](system_architecture.md) describes the original separate-board approach and load tests.
+
+Our first mechanical candidate is a roughly $1 positional SG90 driving a guided Scotch yoke. No purchase, physical test or measured result for our SG90 batch is recorded here.
 
 The owner is comfortable with software and new to electrical engineering. Explain hardware choices from first principles, including what to buy, how parts connect, what can go wrong and what to measure. The priority is proving the physical display can work at a reasonable cost. Keep the [prototype guide](Kinetic_Display_Prototype_EN_revised.md) and [software plan](implementation_plan.md) unchanged during this exploration.
 
@@ -37,6 +39,23 @@ For an ideal centered yoke or slider-crank, a 10 mm crank radius gives 20 mm acr
 
 Before drawing final parts, establish access to a printer or fabrication service, available materials, actual servo and horn dimensions, and how much force the proposed fabric needs. Compare assembly time and fastener count across 96 copies. Avoid committing to a custom PCB while the mechanism is still open.
 
+### First candidate · guided Scotch yoke
+
+Mount a **180° positional SG90** sideways with its output shaft parallel to the wall. At mid-stroke the horn points up. Its smooth, retained pin runs in a vertical slot, so the guided carriage moves horizontally toward or away from the viewer. A square guide resists rotation and supports the weight of the head. With access to a printer, try two main printed parts, a replaceable servo housing with a fixed guide and a slotted carriage with an integral shaft. Keep the rounded cap and skin attachment removable.
+
+| Side-view sketch | Starting assumption, all lengths in mm |
+| --- | --- |
+| Horn and pin | 12 from shaft center to pin center, 2 diameter pin. Check the supplied holes, retaining hardware and center screw clearance. |
+| Slot | 2.4 wide × 9.4 overall length. The pin center moves vertically about 5.37 over the proposed sweep. Allow for pin diameter and clearance at both ends. Test fit and reversal play. |
+| Guide and cap | 5 × 5 square shaft, two guide surfaces spanning 18, cap 40 across × 6 deep. |
+| Depth from wall | Servo axis at 32, guide from 50 to 68, cap front at 76 retracted and 96 extended. Only 2 between guide and cap back when retracted. |
+
+For a centered yoke with horn radius `r` and half-sweep `θ` from vertical, travel is `2 × r × sin(θ)`. A 12 mm radius needs about ±56.4° for 20 mm. If a stock hole gives 10 mm and the measured sweep allows ±60°, try 17.3 mm. Compare 12–16 mm under side lighting before lengthening the horn. [Servo command limits vary](https://www.pololu.com/blog/17/servo-control-interface-in-detail). Leave clearance at both ends.
+
+The yoke uses the stock horn if it fits and saves the connecting rod. With the same shaft depth and a guide ahead of the joint, the 24 mm slider-crank link pushed the extended face to about 119 mm in our sketch. A custom short rack also projected to 96 mm but needs matched teeth. These are schematic layouts. Check side clearance within 60 mm, wiring, rear cover, mounting and space for electronics before claiming a fit.
+
+Try one guided head among manually adjustable neighbors. Approach mid-height from both directions under a light skin. Aim initially for return error within 1 mm. Check a peak, a valley, sag and power-off drift. Record current and temperature while holding each pose.
+
 ## Shopping research
 
 US prices below were seen during the discussion. AliExpress changes prices with variant, account, quantity and shipping destination. Welcome discounts were generally limited to one purchase. Crossed-out prices are comparison figures, not quotes for 96 units. Check the selected variant, delivered cost, seller-specific reviews and stock before ordering.
@@ -53,9 +72,69 @@ US prices below were seen during the discussion. AliExpress changes prices with 
 
 Search MakerWorld, Printables and Thingiverse for `SG90 Scotch yoke`, `SG90 linear slider`, `SG90 rack and pinion` or `servo rotary to linear converter`. Check the motor type in each parts list. On AliExpress try `SG90 180 degree 20pcs`, `9g linear servo robot arm kit`, `MG90S 180 degree metal gear` or `RC micro linear servo 20mm stroke PWM`. Chinese search terms include `9g 舵机直线推杆`, `SG90 舵机齿条直线运动` and `微型电动推杆 带位置反馈`.
 
+## One servo on the bench
+
+**Allow $30–50 for bench power if we already have a Mini Maestro 24.** The [Mean Well GST60A05-P1J](https://www.digikey.com/en/products/detail/mean-well-usa-inc/GST60A05-P1J/7703709) was $19.40. Allow for the AC cord, a current-rated 5.5 × 2.1 mm connection, protection and a reachable DC cutoff. Confirm the actual servo accepts regulated 5 V.
+
+~~~text
+Computer → USB → Mini Maestro 24 logic
+5 V / 6 A adapter → protection → cutoff → Maestro servo power terminal (+ and −)
+Maestro channel 0 → one unloaded SG90 (signal, power and ground)
+~~~
+
+Follow [Pololu's USB power diagram](https://www.pololu.com/docs/0J40/7.a). Leave VIN and the VSRV=VIN jumper disconnected. This bench setup uses the Maestro's shared servo power traces, which [Pololu estimates at about 6 A total](https://forum.pololu.com/t/mini-maestro-servo-controller-max-current/20233). Start with one motor. Check the wiring limits, loaded current and voltage at the farthest plug before adding more. **Never feed 24 V to the Maestro or an SG90.**
+
+[TowerPro's analog SG90 page](https://towerpro.com.tw/product/sg90-analog/) lists 4.8 V and omits current. [ProtoSupplies](https://protosupplies.com/product/servo-motor-micro-sg90/) reports about 10 mA idle, 100–250 mA moving and 360 mA stalled for its version at 5 V. Our AliExpress batch could differ. Measure startup, reversal and holding under the skin. Never deliberately stall a servo.
+
+## Lower-cost power for one tile
+
+A Matek board reduces 24 V to 5 V and distributes it to servo plugs. The Maestro still tells each servo where to move. **Prefer two identical SVPDB-12S boards, eight servos per board.** Three smaller boards save only $3.13 at the advertised prices and require a third power branch.
+
+| AliExpress US listing | Manufacturer specifications and socket count | Board cost for 16 servos |
+| --- | --- | ---: |
+| [SVPDB-12S at $16.25](https://www.aliexpress.us/item/3256810366570317.html) or [second seller at $26.95](https://www.aliexpress.us/item/3256809548640925.html) | [9–55 V input, 5 V default, 12 A continuous](https://www.mateksys.com/?portfolio=svpdb-12s), [10 servo connections](https://www.mateksys.com/wp-content/uploads/2023/05/SVPDB-12S_5.jpg) | 2 × $16.25 = $32.50 or 2 × $26.95 = $53.90 |
+| [SVPDB-8S at $9.79](https://www.aliexpress.us/item/3256812921024835.html) | [5.5–36 V input, 5 V default, 4 A continuous](https://www.mateksys.com/?portfolio=svpdb-8s), [6 servo connections](https://www.mateksys.com/wp-content/uploads/2022/07/SVPDB-8S_5.jpg) | 3 × $9.79 = $29.37 |
+
+AliExpress showed search prices and required sign-in for product details. Confirm model, authenticity, quantity, shipping and price before ordering. The [standalone $6.39 converter](https://www.aliexpress.us/item/3256809928308152.html) advertised 5 V / 10 A. [RCNUN from $4.42](https://www.aliexpress.us/item/3256808066041263.html) offered 3, 5 and 10 A options. Neither includes servo sockets. The 10 A price and sustained performance are unverified.
+
+### How the two boards connect
+
+~~~text
+Enclosed 24 V / 90 W adapter → protected feed → DC cutoff
+    ├─ protected branch A → Matek A → sockets 1–8 → upper two rows
+    └─ protected branch B → Matek B → sockets 1–8 → lower two rows
+
+Computer → USB → Maestro
+    ├─ channels 0–7  + ground → Matek A inputs 1–8
+    └─ channels 8–15 + ground → Matek B inputs 1–8
+~~~
+
+- Each Matek gets 24 V positive at VBAT and a rated return at G. The Maestro supplies **signals and a common ground only**. Leave its servo power input, positive pins, VIN and VSRV=VIN jumper disconnected. Keep the two 5 V outputs separate. Each servo uses all three wires.
+- Matek supplies loose pins for the 12S. Budget for soldering the pins and power leads or look for assembly service. Neither model protects against reversed input polarity. Disconnect power before wiring. Check input polarity and verify 5 V between Vx and G on both boards with the servos unplugged.
+- **The adapter limits both boards together.** Two 12 A outputs at 5 V would need 120 W before losses. The proposed 90 W brick cannot supply that. Verify simultaneous demand, voltage drop, heating, fault protection and safe restart after the 12S recovers from an overload. A fuse may miss one jammed servo.
+
+### Power budget in US dollars
+
+| Item | Per tile |
+| --- | ---: |
+| [Mean Well GST90A24-P1M, 24 V / 90 W](https://www.digikey.com/en/products/detail/mean-well-usa-inc/GST90A24-P1M/7703720) | $30.80 |
+| Two SVPDB-12S boards at the lower price | $32.50 |
+| [AC cord](https://www.digikey.com/en/products/detail/unc-group/PWCD-515PC13-10A-06F-BLK/12760138) and [Tensility 5.5 × 2.5 mm inlet](https://www.digikey.com/en/products/detail/tensility/54-00152/9829988) | $11.97 |
+| [DC switch](https://www.digikey.com/en/products/detail/e-switch/R711FA1-SXXXNBDNNX/4552409) and two [three-way connectors](https://www.digikey.com/en/products/detail/wago-corporation/221-413/13549610) | $10.03 |
+| [Five prewired fuse holders](https://www.aliexpress.us/item/3256801195985838.html) and fuse allowance | $7.21 + $1.40 |
+| Wire, terminals, insulation and strain relief | $15–30 |
+| **Power only, lower board price** | **$108.91–123.91** |
+| **Power only, second seller** | **$130.31–145.31** |
+
+The separate goBILDA converters, boards and XT30 leads cost $96.94 together. Two Matek boards at $32.50 save $64.44. The cheaper holder pack saves another $18.47 against four [$6.42 holders](https://www.digikey.com/en/products/detail/littelfuse-commercial-vehicle-products/0FHM0001LXN/3427064). That brings the itemized **$191.82–206.82** power estimate down by **$82.91 per tile**, or about **$497 across six**.
+
+The integrated boards change where protection can go. The fuse budget is a placeholder. Review holder quality, fuse placement and ratings before building.
+
+These estimates exclude servos, mechanisms, controller, signal cables, structure, lighting, tools, labor, shipping and tax. The 16-servo design still requires software changes beyond the current 1 × 8 hardware output.
+
 ## A reference tile using off-the-shelf boards
 
-This is the more expensive, modular option we priced before finding the SG90 multipacks. It separates position commands from motor power. It remains a concept for review. The existing hardware output accepts only a 1 × 8 row. A 16-channel tile and six-controller synchronization would require software changes.
+This earlier Kitronik and goBILDA estimate covers a complete tile and uses a rough wiring allowance. Keep it for comparison. The wiring below applies to the separate goBILDA boards. The channel map also works for the two Matek boards.
 
 ~~~text
 PC ── USB ── Mini Maestro 24 (logic powered by USB)
@@ -134,4 +213,4 @@ The **$187 tile** was a stretch estimate. It allowed $42 for actuators, $10 for 
 
 **Suggested opening for the next conversation**
 
-> Read the project brief and hardware handoff. Help me design one wall-mounted SG90 pixel. Compare a Scotch yoke, slider-crank and rack and pinion at the same pitch, stroke and depth. Sketch the moving parts at both ends of travel, explain what I can fabricate or buy, and show me which dimensions and loads I need to measure before building four.
+> Read the project brief, hardware handoff and system architecture. Can one preassembled USB controller take external regulated 5 V, power and independently position 16 SG90s, and shut down safely if communication stops? Check the board and connector current limits, macOS and Windows support, soldering required and complete cost against the Maestro plus two Matek boards. Check what we already have before buying anything.
